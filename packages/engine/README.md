@@ -9,7 +9,11 @@ Moteur de règles déterministe (TypeScript pur, zéro dépendance runtime hors 
 - `enumerateLegalActions(state, playerId)` — coups légaux (IA + tests).
 - `deriveWinner(players)` — condition de victoire.
 
-## Périmètre actuel (Plan 1)
-Setup, phases, vote vanilla, victoire. **Les capacités des personnages et les effets des Cartes Île arrivent aux Plans 2 et 3.**
+## Périmètre actuel (Plan 2 : capacités actives)
+Setup, phases, vote vanilla, victoire (Plan 1) + capacités actives de Navigation/Nuit (9/12) :
+Charmeur, Gouverneur, Flibustier, Médecin, Canonnière, Cuistot (jour) ; Voleuse, Oracle, Singe (nuit).
+
+**Restent (Plan 2-suite) :** Sorcière, Sirène, Cache-Sang (couplées au vote).
+**Plan 3 :** passifs, effets des Cartes Île, Équipage Maudit.
 
 Tests : `npm test -w @oye/engine`.
