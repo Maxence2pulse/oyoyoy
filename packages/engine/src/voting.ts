@@ -133,8 +133,7 @@ function resolve(s: GameState): void {
   const leaders = [...tally.entries()].filter(([, c]) => c === max).map(([id]) => id);
 
   if (leaders.length === 1) {
-    eliminateInto(s, leaders[0]!);
-    s._planche_done = true; // victoire majoritaire : Planche finalisee
+    condemn(s, leaders[0]!);
     return;
   }
 
@@ -146,8 +145,30 @@ function resolve(s: GameState): void {
     return; // finalisation differee a governorTiebreak
   }
   const rng = createRng(roundSeed(s.rngSeed, s.round, TIEBREAK_SALT));
-  eliminateInto(s, leaders[rng.int(leaders.length)]!);
-  s._planche_done = true; // tiebreak RNG : Planche finalisee
+  condemn(s, leaders[rng.int(leaders.length)]!);
+}
+
+/**
+ * Condamne le joueur le plus vote. Si la cible est protegee par le Cache-Sang
+ * (et protection non encore consommee), revele la protection et RELANCE le vote
+ * au lieu d'eliminer. Sinon, elimine et finalise la Planche.
+ */
+function condemn(s: GameState, targetId: string): void {
+  const target = s.players.find((p) => p.id === targetId)!;
+  if (target.protectedBy && !s._protectionUsed) {
+    const protector = target.protectedBy;
+    s._protectionUsed = true;
+    target.protectedBy = null;
+    s.log.push({ type: 'PROTECTION_REVEALED', targetId, byPlayerId: protector });
+    s.log.push({ type: 'REVOTE', reason: 'PROTECTION' });
+    // Relancer un vote neuf (la protection est depensee : le protege redevient ciblable).
+    s.vote = { voters: [], ballots: {}, cost: s.vote?.cost ?? 1 };
+    s._declined = [];
+    promptNext(s);
+    return;
+  }
+  eliminateInto(s, targetId);
+  s._planche_done = true;
 }
 
 function eliminateInto(s: GameState, targetId: string): void {
