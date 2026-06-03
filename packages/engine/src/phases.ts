@@ -3,6 +3,8 @@ import { ISLANDS, DAY_CALL_ORDER, NIGHT_CALL_ORDER } from '@oye/content';
 import { createRng, roundSeed, ISLAND_SALT, CUISTOT_SALT } from './rng.js';
 import { deriveWinner } from './victory.js';
 import { openVote, resolveVoteIfReady } from './voting.js';
+import { applyIslandEffect } from './island-effects.js';
+import { defaultIslandMods } from './gold.js';
 import type { GameState, GameEvent, ActionRequest } from './types.js';
 import type { CharacterId } from '@oye/content';
 
@@ -122,6 +124,7 @@ function startNextRound(s: GameState): void {
     p.protectedBy = null;
   }
   s._protectionUsed = false;
+  s.islandMods = defaultIslandMods();
   enter(s, 'DECOUVERTE');
   // Le nouveau tour tire immediatement sa Carte Ile.
   drawIsland(s);
@@ -132,7 +135,9 @@ function drawIsland(s: GameState): void {
   const idx = rng.int(ISLANDS.length);
   const island = ISLANDS[idx]!;
   s.currentIsland = island.id;
+  s.islandMods = defaultIslandMods();
   s.log.push({ type: 'ISLAND_DRAWN', islandId: island.id });
+  applyIslandEffect(s, island.id, s.log);
 }
 
 function clone(state: GameState): GameState {
