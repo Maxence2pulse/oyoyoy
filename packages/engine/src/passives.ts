@@ -1,6 +1,7 @@
 // packages/engine/src/passives.ts
 import type { Action, GameState, GameEvent, PassiveOffer, DeathCause, PlayerState } from './types.js';
 import type { CharacterId } from '@oye/content';
+import { changeGold } from './gold.js';
 
 const PASSIVE_ACTION_TYPES = new Set<Action['type']>([
   'PASSIVE_SKIP', 'PIRATE_VENGEUR_STRIKE', 'ANGE_GARDIEN_REVIVE',
@@ -20,8 +21,14 @@ const livingHolder = (s: GameState, id: string): PlayerState | undefined =>
  * deterministes (Croque-Mort). Les passifs concrets sont branches aux taches 2+.
  */
 export function onDeath(s: GameState, deadId: string, cause: DeathCause, events: GameEvent[]): void {
-  // (Branche par les taches suivantes : Croque-Mort, Pirate Vengeur, Ange Gardien.)
-  void deadId; void cause; void events; void s;
+  // Croque-Mort : chaque porteur vivant (≠ le mort) gagne +1 or sur mort par 0 or.
+  if (cause === 'ZERO_GOLD') {
+    for (const cm of s.players.filter((p) => p.alive && p.character === 'croque_mort' && p.id !== deadId)) {
+      changeGold(s, cm, +1, events, 'GAIN');
+      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'croque_mort', playerId: cm.id });
+    }
+  }
+  // (Pirate Vengeur / Ange Gardien : taches 3-4.)
 }
 
 /** Empile l'offre Banquier si un voisin du Banquier a gagne de l'or (branche tache 8). */
