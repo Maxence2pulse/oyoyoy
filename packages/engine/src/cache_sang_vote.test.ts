@@ -1,6 +1,6 @@
 // packages/engine/src/cache_sang_vote.test.ts
 import { describe, it, expect } from 'vitest';
-import { openVote, resolveVoteIfReady } from './voting.js';
+import { openVote, resolveVoteIfReady, governorTiebreak } from './voting.js';
 import type { GameState, PlayerState } from './types.js';
 
 function P(id: string, over: Partial<PlayerState> = {}): PlayerState {
@@ -56,5 +56,49 @@ describe('Cache-Sang — relance apres protection', () => {
     const done = resolveVoteIfReady(s);
     expect(done).toBe(true);
     expect(s.players.find((p) => p.id === 'victim')!.alive).toBe(false);
+  });
+});
+
+describe('Cache-Sang — tiebreak Gouverneur respecte la protection', () => {
+  it('si le Gouverneur designe un joueur protege, la protection se declenche et un nouveau vote est ouvert', () => {
+    // Egalite entre 'victim' (protege) et 'other' ; Gouverneur vivant
+    const players = [
+      P('gov', { character: 'gouverneur' }),
+      P('a'), P('b'),
+      P('victim', { protectedBy: 'cs' }),
+      P('other'),
+      P('cs', { character: 'cache_sang' }),
+    ];
+    const s = gs(players);
+    openVote(s);
+    // Simuler une egalite : a a vote victim, b a vote other, tous ont decide
+    s.vote!.voters = ['a', 'b'];
+    s.vote!.ballots = { a: 'victim', b: 'other' };
+    s._declined = ['victim', 'other', 'cs'];
+    s.awaiting = null;
+
+    // resolveVoteIfReady doit poser un GOUVERNEUR_TIEBREAK
+    const done = resolveVoteIfReady(s);
+    expect(done).toBe(false);
+    const awaitingAfterResolve = s.awaiting as { type: string; playerId: string } | null;
+    expect(awaitingAfterResolve?.type).toBe('GOUVERNEUR_TIEBREAK');
+    expect(awaitingAfterResolve?.playerId).toBe('gov');
+    expect(s._planche_tie).toContain('victim');
+    expect(s._planche_tie).toContain('other');
+
+    // Le Gouverneur designe le joueur protege
+    governorTiebreak(s, 'gov', 'victim');
+
+    // victim ne doit PAS etre elimine : la protection a ete revelee
+    expect(s.players.find((p) => p.id === 'victim')!.alive).toBe(true);
+    expect(s._protectionUsed).toBe(true);
+    expect(s.players.find((p) => p.id === 'victim')!.protectedBy ?? null).toBeNull();
+    expect(s.log.some((e) => e.type === 'PROTECTION_REVEALED')).toBe(true);
+    expect(s.log.some((e) => e.type === 'REVOTE')).toBe(true);
+    // _planche_done ne doit pas etre vrai : un nouveau vote est en cours
+    expect(s._planche_done).toBeFalsy();
+    // Un nouveau vote a ete ouvert (awaiting VOTE_DECLARE)
+    const awaitingAfterTiebreak = s.awaiting as { type: string } | null;
+    expect(awaitingAfterTiebreak?.type).toBe('VOTE_DECLARE');
   });
 });

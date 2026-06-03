@@ -94,10 +94,9 @@ export function governorTiebreak(s: GameState, playerId: string, targetId: strin
   if (s.awaiting?.type !== 'GOUVERNEUR_TIEBREAK' || s.awaiting.playerId !== playerId) {
     throw new Error('Tiebreak inattendu');
   }
-  const events = eliminate(s, targetId);
-  s._planche_done = true; // tiebreak Gouverneur tranche : Planche finalisee
-  s.awaiting = null;
-  return events;
+  s.awaiting = null; // le Gouverneur a tranche
+  condemn(s, targetId); // gere la protection du Cache-Sang (revelation + relance si protege)
+  return []; // condemn pousse ses events directement dans s.log via eliminateInto
 }
 
 /**
