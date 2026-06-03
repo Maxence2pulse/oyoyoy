@@ -18,6 +18,7 @@ export type PassiveOffer =
   | { kind: 'ANGE_GARDIEN'; playerId: string; deadId: string }
   | { kind: 'CAPITAINE'; playerId: string; killerId: string; victimId: string }
   | { kind: 'MAITRE_POUDRE'; playerId: string; victimId: string }
+  // `lethal` est informatif (UI/debug) : l'absorption decide resurrection vs restauration sur l'etat vivant courant.
   | { kind: 'GARDIEN_ANCRE'; playerId: string; victimId: string; amount: number; preGold: number; lethal: boolean }
   | { kind: 'BANQUIER'; playerId: string; neighborId: string };
 

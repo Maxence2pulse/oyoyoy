@@ -19,7 +19,7 @@ const livingHolder = (s: GameState, id: string): PlayerState | undefined =>
 /**
  * Crochet appele a chaque mort (par 0 or ou Planche), au site de mutation.
  * Empile les offres passives declenchees par la mort et applique les effets
- * deterministes (Croque-Mort). Les passifs concrets sont branches aux taches 2+.
+ * deterministes (Croque-Mort).
  */
 export function onDeath(s: GameState, deadId: string, cause: DeathCause, events: GameEvent[]): void {
   // Croque-Mort : chaque porteur vivant (≠ le mort) gagne +1 or sur mort par 0 or.
@@ -96,7 +96,6 @@ export function enqueueAbilityLossOffers(
 /**
  * Revalide une offre contre l'etat courant : la cascade a pu l'invalider
  * (porteur mort, victime ressuscitee, etc.). Renvoie false => l'offre est jetee.
- * Chaque tache concrete enrichit ce switch.
  */
 export function offerValid(s: GameState, offer: PassiveOffer): boolean {
   switch (offer.kind) {
@@ -185,7 +184,6 @@ export function applyPassive(s: GameState, action: Action): GameEvent[] {
     return events;
   }
 
-  // Dispatch concret ajoute par les taches 2+.
   switch (action.type) {
     case 'PIRATE_VENGEUR_STRIKE': {
       const target = s.players.find((p) => p.id === action.targetId);
@@ -294,7 +292,6 @@ export function enumeratePassiveActions(s: GameState): Action[] {
   if (offer.kind === 'BANQUIER') {
     actions.push({ type: 'BANQUIER_GAIN', playerId: me });
   }
-  // Options concretes ajoutees par les taches suivantes selon offer.kind.
   return actions;
 }
 

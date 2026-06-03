@@ -10,17 +10,20 @@ import type { GameState } from './index.js';
  *  - n=14 : `charactersFor(14)` = 12 actifs + ['cartographe','pirate_vengeur'].
  *    Seul passif reactif present : le Pirate Vengeur. Ces parties CONVERGENT
  *    (sanity check de fin de partie).
- *  - n=26 : roster COMPLET (12 actifs + 14 passifs). Les 7 passifs reactifs
- *    (Croque-Mort, Pirate Vengeur, Ange Gardien, Capitaine, Maitre de la Poudre,
- *    Gardien de l'Ancre, Banquier) sont presents simultanement : stresse le
- *    drainage et les cascades croisees de la file d'interruptions.
+ *  - n=26 : roster COMPLET (12 actifs + 14 passifs), donc les 7 passifs
+ *    reactifs sont PRESENTS dans la distribution : stresse le drainage de la
+ *    file sur une grande table.
  *
  * Strategie de pilotage : a chaque `awaiting`, prendre LA PREMIERE action legale
  * (`enumerateLegalActions(...)[0]`). C'est volontairement naif : la 1re action
- * d'une capacite est ABILITY_SKIP, donc ce bot ne joue AUCUNE offensive — il
- * exerce surtout les passifs reactifs declenches par les Iles/votes/morts et le
- * drainage de la file. Quand aucune action n'est attendue (`awaiting===null`)
- * mais la partie continue, on `advance` pour franchir la frontiere de phase.
+ * d'une capacite est ABILITY_SKIP, donc ce bot ne joue AUCUNE offensive (aucun
+ * appel a `damage`). Il exerce donc surtout les passifs declenches par les
+ * Iles/votes/morts (Croque-Mort, Pirate Vengeur, Ange Gardien, Banquier) ; les
+ * passifs sur perte par capacite (Gardien de l'Ancre, Maitre de la Poudre,
+ * Capitaine) et les cascades croisees completes sont couverts en integration
+ * par `passifs-cascade.test.ts` (qui tire pour de bon). Quand aucune action
+ * n'est attendue (`awaiting===null`) mais la partie continue, on `advance` pour
+ * franchir la frontiere de phase.
  *
  * Ce que ce golden GARANTIT (le coeur de la validation du framework) :
  *  - le moteur ne produit JAMAIS d'etat d'attente sans action legale (anti

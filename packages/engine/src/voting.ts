@@ -80,7 +80,7 @@ function resolveForcedVote(s: GameState, voter: PlayerState): void {
   }
 }
 
-// NB: regle "il faut > cost pour voter" — a reconcilier avec la Demoiselle au Plan 3 (passifs).
+// NB: regle "il faut > cost pour voter" — a reconcilier avec la Demoiselle (passif Plan 3c).
 export function declareVote(s: GameState, playerId: string, willVote: boolean): GameEvent[] {
   const vote = s.vote!;
   if (s.awaiting?.type !== 'VOTE_DECLARE' || s.awaiting.playerId !== playerId) {
