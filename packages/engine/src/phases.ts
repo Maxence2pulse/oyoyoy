@@ -1,6 +1,6 @@
 // packages/engine/src/phases.ts
 import { ISLANDS, DAY_CALL_ORDER, NIGHT_CALL_ORDER } from '@oye/content';
-import { createRng, roundSeed, ISLAND_SALT } from './rng.js';
+import { createRng, roundSeed, ISLAND_SALT, CUISTOT_SALT } from './rng.js';
 import { deriveWinner } from './victory.js';
 import { openVote, resolveVoteIfReady } from './voting.js';
 import type { GameState, GameEvent, ActionRequest } from './types.js';
@@ -92,6 +92,11 @@ function scanCallOrder(s: GameState, order: readonly CharacterId[]): ActionReque
     const charId = order[s._callIndex]!;
     const holder = s.players.find((p) => p.alive && p.character === charId);
     if (!holder || holder.asleep) { s._callIndex++; continue; }
+    if (charId === 'cuistot' && s.cuistotRoll === undefined) {
+      const rng = createRng(roundSeed(s.rngSeed, s.round, CUISTOT_SALT));
+      s.cuistotRoll = rng.die(6);
+      s.log.push({ type: 'CUISTOT_ROLLED', playerId: holder.id, roll: s.cuistotRoll });
+    }
     return { type: 'ABILITY', playerId: holder.id, character: charId };
   }
   return null;

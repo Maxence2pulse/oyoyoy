@@ -37,6 +37,8 @@ export function createRng(seed: number): Rng {
 export const ISLAND_SALT = 1000;
 /** Sel pour deriver la graine du tiebreak RNG (decorrele du tirage d'ile). */
 export const TIEBREAK_SALT = 7777;
+/** Sel pour deriver la graine du de du Cuistot (decorrele des autres tirages). */
+export const CUISTOT_SALT = 3137;
 
 /** Derive une graine deterministe par tour a partir de la graine de base et d'un sel. */
 export function roundSeed(baseSeed: number, round: number, salt: number): number {

@@ -21,6 +21,7 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
   switch (action.type) {
     case 'ABILITY_SKIP':
       events.push({ type: 'ABILITY_SKIPPED', playerId: action.playerId, character: action.character });
+      if (action.character === 'cuistot') s.cuistotRoll = undefined;
       break;
     case 'CHARMEUR_SLEEP': {
       const target = requireAliveTarget(s, action.targetId);
@@ -62,6 +63,20 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       for (const id of action.targetIds) {
         applyGoldDelta(s.players.find((p) => p.id === id)!, -1, events);
       }
+      break;
+    }
+    case 'CUISTOT_DISTRIBUTE': {
+      const roll = s.cuistotRoll ?? 0;
+      const entries = Object.entries(action.allocations);
+      const total = entries.reduce((sum, [, n]) => sum + n, 0);
+      if (entries.some(([, n]) => n < 0 || !Number.isInteger(n))) throw new Error('Repartition Cuistot invalide (entiers >= 0)');
+      if (total > roll) throw new Error(`Repartition Cuistot > de (${total} > ${roll})`);
+      for (const [pid, n] of entries) {
+        if (n === 0) continue;
+        const t = requireAliveTarget(s, pid);
+        applyGoldDelta(t, +n, events);
+      }
+      s.cuistotRoll = undefined;
       break;
     }
     default:
@@ -117,6 +132,11 @@ export function enumerateAbilityActions(s: GameState): Action[] {
         actions.push({ type: 'CANONNIERE_FIRE', playerId: me, character: 'canonniere', targetIds: trio });
       }
       break;
+    case 'cuistot': {
+      const roll = s.cuistotRoll ?? 0;
+      actions.push({ type: 'CUISTOT_DISTRIBUTE', playerId: me, character: 'cuistot', allocations: { [me]: roll } });
+      break;
+    }
   }
   return actions;
 }
