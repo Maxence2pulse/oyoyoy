@@ -28,7 +28,13 @@ export function onDeath(s: GameState, deadId: string, cause: DeathCause, events:
       events.push({ type: 'PASSIVE_TRIGGERED', passive: 'croque_mort', playerId: cm.id });
     }
   }
-  // (Pirate Vengeur / Ange Gardien : taches 3-4.)
+  // Pirate Vengeur : empilement de l'offre de riposte (avant Ange Gardien).
+  s.pendingInterrupts ??= [];
+  const dead = s.players.find((p) => p.id === deadId);
+  if (dead && dead.character === 'pirate_vengeur') {
+    s.pendingInterrupts.push({ kind: 'PIRATE_VENGEUR', playerId: dead.id });
+  }
+  // (Ange Gardien : tache 4.)
 }
 
 /** Empile l'offre Banquier si un voisin du Banquier a gagne de l'or (branche tache 8). */
@@ -43,6 +49,9 @@ export function enqueueNeighborGainOffer(s: GameState, gainerId: string): void {
  */
 export function offerValid(s: GameState, offer: PassiveOffer): boolean {
   switch (offer.kind) {
+    case 'PIRATE_VENGEUR':
+      // Le vengeur est mort ; l'offre tient s'il existe au moins une cible vivante.
+      return s.players.some((p) => p.alive && p.id !== offer.playerId);
     // Branche par les taches concretes. Par defaut : le porteur doit etre defini.
     default:
       return s.players.some((p) => p.id === offer.playerId);
@@ -98,6 +107,13 @@ export function applyPassive(s: GameState, action: Action): GameEvent[] {
 
   // Dispatch concret ajoute par les taches 2+.
   switch (action.type) {
+    case 'PIRATE_VENGEUR_STRIKE': {
+      const target = s.players.find((p) => p.id === action.targetId);
+      if (!target || !target.alive) throw new Error('Cible invalide (Pirate Vengeur)');
+      changeGold(s, target, -5, events, 'LOSS');
+      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'pirate_vengeur', playerId: offer.playerId });
+      return events;
+    }
     default:
       throw new Error(`Action passive non geree: ${action.type}`);
   }
@@ -108,8 +124,14 @@ export function enumeratePassiveActions(s: GameState): Action[] {
   const req = s.awaiting;
   if (!req || req.type !== 'PASSIVE') return [];
   const me = req.playerId;
+  const offer = req.offer;
   const actions: Action[] = [{ type: 'PASSIVE_SKIP', playerId: me }];
-  // Options concretes ajoutees par les taches 2+ selon req.offer.kind.
+  if (offer.kind === 'PIRATE_VENGEUR') {
+    for (const t of s.players.filter((p) => p.alive && p.id !== me)) {
+      actions.push({ type: 'PIRATE_VENGEUR_STRIKE', playerId: me, targetId: t.id });
+    }
+  }
+  // Options concretes ajoutees par les taches suivantes selon offer.kind.
   return actions;
 }
 
