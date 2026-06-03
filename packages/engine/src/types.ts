@@ -1,6 +1,8 @@
 // packages/engine/src/types.ts
 import type { Faction, CharacterId } from '@oye/content';
 
+export type { Faction, CharacterId } from '@oye/content';
+
 export type Phase = 'DECOUVERTE' | 'NAVIGATION' | 'NUIT' | 'PLANCHE' | 'TERMINE';
 
 export interface IslandMods {
@@ -32,6 +34,8 @@ export interface IslandMods {
   retaliateOnLoss: boolean;
   /** La Sirene peut etre activee deux fois ce tour (Echos des Abysses). Drapeau pose ; effet complet reporte. */
   sireneTwice: boolean;
+  /** Le Singe peut aussi permuter l'or de 2 joueurs ce tour (Ile du Singe). Drapeau pose ; option d'action reportee. */
+  singeCanSwapGold: boolean;
 }
 
 export interface PlayerState {
