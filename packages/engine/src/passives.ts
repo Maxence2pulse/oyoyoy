@@ -60,7 +60,11 @@ export function enqueueAbilityLossOffers(
   const victim = s.players.find((p) => p.id === victimId);
   const lethal = !!victim && !victim.alive;
   s.pendingInterrupts ??= [];
-  // Gardien de l'Ancre : empilage ajoute par la tache 7 (en PREMIER).
+  // Gardien de l'Ancre : redirige toute la perte (en PREMIER, avant Maitre et Capitaine)
+  // pour pouvoir l'annuler avant son amplification/exploitation.
+  for (const ga of s.players.filter((p) => p.alive && p.character === 'gardien_ancre' && p.id !== victimId)) {
+    s.pendingInterrupts.push({ kind: 'GARDIEN_ANCRE', playerId: ga.id, victimId, amount: realized, preGold, lethal: !!victim && !victim.alive });
+  }
   // Maitre de la Poudre : amplifie la perte, seulement si la victime a survecu au coup initial.
   if (victim && victim.alive) {
     for (const mp of s.players.filter((p) => p.alive && p.character === 'maitre_poudre' && p.id !== victimId && p.gold > 0)) {
@@ -73,7 +77,6 @@ export function enqueueAbilityLossOffers(
       s.pendingInterrupts.push({ kind: 'CAPITAINE', playerId: cap.id, killerId: attackerId, victimId });
     }
   }
-  void preGold; // utilise par le Gardien de l'Ancre (tache 7).
 }
 
 /**
@@ -104,6 +107,11 @@ export function offerValid(s: GameState, offer: PassiveOffer): boolean {
       const victim = s.players.find((p) => p.id === offer.victimId);
       // Tient si le Maitre est vivant & solvable (or > 0) et que la victime est toujours vivante.
       return !!mp && mp.alive && mp.gold > 0 && !!victim && victim.alive;
+    }
+    case 'GARDIEN_ANCRE': {
+      const ga = s.players.find((p) => p.id === offer.playerId);
+      // Tient tant que le Gardien est vivant (il peut absorber meme une perte non mortelle).
+      return !!ga && ga.alive;
     }
     // Branche par les taches concretes. Par defaut : le porteur doit etre defini.
     default:
@@ -202,6 +210,28 @@ export function applyPassive(s: GameState, action: Action): GameEvent[] {
       events.push({ type: 'PASSIVE_TRIGGERED', passive: 'maitre_poudre', playerId: mp.id });
       return events;
     }
+    case 'GARDIEN_ANCRE_ABSORB': {
+      const ga = s.players.find((p) => p.id === offer.playerId)!;
+      // amount/preGold ne sont portes que par l'OFFRE (l'Action ne porte que victimId).
+      const o = offer as Extract<PassiveOffer, { kind: 'GARDIEN_ANCRE' }>;
+      const victim = s.players.find((p) => p.id === o.victimId)!;
+      // Restaurer la victime a son or d'avant le coup (ressusciter si le coup l'a tuee).
+      // Redirection deliberee : on ecrit l'or directement (ce n'est pas un nouveau gain).
+      if (!victim.alive) {
+        victim.alive = true;
+        victim.gold = o.preGold;
+        events.push({ type: 'PLAYER_REVIVED', playerId: victim.id, byPlayerId: ga.id, gold: o.preGold });
+      } else {
+        const restore = o.preGold - victim.gold;
+        if (restore > 0) {
+          victim.gold = o.preGold;
+          events.push({ type: 'GOLD_CHANGED', playerId: victim.id, delta: restore, gold: victim.gold });
+        }
+      }
+      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'gardien_ancre', playerId: ga.id });
+      changeGold(s, ga, -o.amount, events, 'LOSS'); // le Gardien encaisse (peut le tuer -> cascade)
+      return events;
+    }
     default:
       throw new Error(`Action passive non geree: ${action.type}`);
   }
@@ -231,6 +261,9 @@ export function enumeratePassiveActions(s: GameState): Action[] {
     for (let k = 1; k <= maxK; k++) {
       actions.push({ type: 'MAITRE_POUDRE_SPEND', playerId: me, victimId: offer.victimId, amount: k });
     }
+  }
+  if (offer.kind === 'GARDIEN_ANCRE') {
+    actions.push({ type: 'GARDIEN_ANCRE_ABSORB', playerId: me, victimId: offer.victimId });
   }
   // Options concretes ajoutees par les taches suivantes selon offer.kind.
   return actions;
