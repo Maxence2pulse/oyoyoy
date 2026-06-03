@@ -1,17 +1,46 @@
 // packages/engine/src/island-effects.ts
-import type { GameState, GameEvent } from './types.js';
+import type { GameState, GameEvent, PlayerState } from './types.js';
+import { changeGold } from './gold.js';
 
 export type IslandEffect = (s: GameState, events: GameEvent[]) => void;
 
 const noop: IslandEffect = () => {};
 
+const alivePlayers = (s: GameState): PlayerState[] => s.players.filter((p) => p.alive);
+
 /** Un handler par islandId. Rempli au fil des taches ; no-op par defaut. */
 export const ISLAND_EFFECTS: Record<string, IslandEffect> = {
   // Benefiques
-  caverne_doree: noop, ile_reconfort: noop, coffre_tresor: noop, corne_abondance: noop,
-  ile_opulence: noop, ma_tournee: noop, revolte_flots: noop,
+  caverne_doree: (s, ev) => {
+    const alive = alivePlayers(s);
+    if (alive.length === 0) return;
+    const min = Math.min(...alive.map((p) => p.gold));
+    const poorest = alive.filter((p) => p.gold === min);
+    if (poorest.length === 1) changeGold(s, poorest[0]!, +3, ev, 'GAIN');
+  },
+  ile_reconfort: (s, ev) => { for (const p of alivePlayers(s)) if (p.gold <= 3) changeGold(s, p, +1, ev, 'GAIN'); },
+  coffre_tresor: (s, ev) => { for (const p of alivePlayers(s)) changeGold(s, p, +1, ev, 'GAIN'); },
+  corne_abondance: noop,
+  ile_opulence: noop, ma_tournee: noop,
+  revolte_flots: (s, ev) => {
+    const gov = s.players.find((p) => p.character === 'gouverneur' && p.alive);
+    if (!gov) return;
+    const others = alivePlayers(s).filter((p) => p.id !== gov.id);
+    if (others.length > 0 && others.every((p) => gov.gold > p.gold)) {
+      for (const p of others) changeGold(s, p, +1, ev, 'GAIN');
+      changeGold(s, gov, -1, ev, 'LOSS');
+    }
+  },
   // Nefastes
-  attaque_serpents: noop, volcan: noop, totem_cupidite: noop, crabe_geant: noop,
+  attaque_serpents: (s, ev) => { for (const p of alivePlayers(s)) changeGold(s, p, -1, ev, 'LOSS'); },
+  volcan: (s, ev) => { for (const p of alivePlayers(s)) changeGold(s, p, -2, ev, 'LOSS'); },
+  totem_cupidite: (s, ev) => { for (const p of alivePlayers(s)) if (p.gold >= 6) changeGold(s, p, -1, ev, 'LOSS'); },
+  crabe_geant: (s, ev) => {
+    const alive = alivePlayers(s);
+    if (alive.length === 0) return;
+    const max = Math.max(...alive.map((p) => p.gold));
+    for (const p of alive) if (p.gold === max) changeGold(s, p, -2, ev, 'LOSS');
+  },
   mauvais_oeil: noop, tresor_maudit: noop, scorbut: noop, remedes_perimes: noop,
   tribut_planche: noop, oeil_pour_oeil: noop,
   // Chaos
