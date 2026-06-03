@@ -34,7 +34,13 @@ export function onDeath(s: GameState, deadId: string, cause: DeathCause, events:
   if (dead && dead.character === 'pirate_vengeur') {
     s.pendingInterrupts.push({ kind: 'PIRATE_VENGEUR', playerId: dead.id });
   }
-  // (Ange Gardien : tache 4.)
+  // Ange Gardien : offre de resurrection sur mort par 0 or (hors Gouverneur),
+  // a chaque Ange vivant solvable (≥4 or, ≠ le mort). Empile apres le Vengeur.
+  if (cause === 'ZERO_GOLD' && dead && dead.character !== 'gouverneur') {
+    for (const ag of s.players.filter((p) => p.alive && p.character === 'ange_gardien' && p.id !== deadId && p.gold >= 4)) {
+      s.pendingInterrupts.push({ kind: 'ANGE_GARDIEN', playerId: ag.id, deadId });
+    }
+  }
 }
 
 /** Empile l'offre Banquier si un voisin du Banquier a gagne de l'or (branche tache 8). */
@@ -52,6 +58,12 @@ export function offerValid(s: GameState, offer: PassiveOffer): boolean {
     case 'PIRATE_VENGEUR':
       // Le vengeur est mort ; l'offre tient s'il existe au moins une cible vivante.
       return s.players.some((p) => p.alive && p.id !== offer.playerId);
+    case 'ANGE_GARDIEN': {
+      const ange = s.players.find((p) => p.id === offer.playerId);
+      const dead = s.players.find((p) => p.id === offer.deadId);
+      // Tient si l'Ange est vivant & solvable et que la cible est toujours morte.
+      return !!ange && ange.alive && ange.gold >= 4 && !!dead && !dead.alive;
+    }
     // Branche par les taches concretes. Par defaut : le porteur doit etre defini.
     default:
       return s.players.some((p) => p.id === offer.playerId);
@@ -114,6 +126,19 @@ export function applyPassive(s: GameState, action: Action): GameEvent[] {
       events.push({ type: 'PASSIVE_TRIGGERED', passive: 'pirate_vengeur', playerId: offer.playerId });
       return events;
     }
+    case 'ANGE_GARDIEN_REVIVE': {
+      const ange = s.players.find((p) => p.id === offer.playerId)!;
+      // deadId lu sur l'Action (type-narrowing propre, vs offer.deadId).
+      const dead = s.players.find((p) => p.id === action.deadId);
+      if (!dead || dead.alive) throw new Error('Cible deja vivante (Ange Gardien)');
+      if (ange.gold < 4) throw new Error('Or insuffisant (Ange Gardien)');
+      dead.alive = true;
+      dead.gold = 2;
+      events.push({ type: 'PLAYER_REVIVED', playerId: dead.id, byPlayerId: ange.id, gold: 2 });
+      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'ange_gardien', playerId: ange.id });
+      changeGold(s, ange, -4, events, 'LOSS'); // peut tuer l'Ange (cascade)
+      return events;
+    }
     default:
       throw new Error(`Action passive non geree: ${action.type}`);
   }
@@ -130,6 +155,9 @@ export function enumeratePassiveActions(s: GameState): Action[] {
     for (const t of s.players.filter((p) => p.alive && p.id !== me)) {
       actions.push({ type: 'PIRATE_VENGEUR_STRIKE', playerId: me, targetId: t.id });
     }
+  }
+  if (offer.kind === 'ANGE_GARDIEN') {
+    actions.push({ type: 'ANGE_GARDIEN_REVIVE', playerId: me, deadId: offer.deadId });
   }
   // Options concretes ajoutees par les taches suivantes selon offer.kind.
   return actions;
