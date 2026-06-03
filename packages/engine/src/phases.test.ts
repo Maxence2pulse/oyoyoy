@@ -55,6 +55,26 @@ describe('advance (sans capacites)', () => {
   });
 });
 
+describe('reset des drapeaux de vote au changement de tour', () => {
+  it('cannotVote / forcedVoteTarget / protectedBy / _protectionUsed sont remis a zero', () => {
+    let s = createGame({ seed: 1, players: Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, name: `J${i}` })) });
+    // poser des drapeaux a la main
+    s.players[0]!.cannotVote = true;
+    s.players[1]!.forcedVoteTarget = 'p2';
+    s.players[2]!.protectedBy = 'p3';
+    s._protectionUsed = true;
+    // forcer un passage de tour via advance (tour 1 -> tour 2)
+    s = advanceSkippingAbilities(s);
+    expect(s.round).toBe(2);
+    for (const p of s.players) {
+      expect(p.cannotVote ?? false).toBe(false);
+      expect(p.forcedVoteTarget ?? null).toBeNull();
+      expect(p.protectedBy ?? null).toBeNull();
+    }
+    expect(s._protectionUsed ?? false).toBe(false);
+  });
+});
+
 describe('advance — appel des capacites', () => {
   function gameAt(n = 7, seed = 1) {
     return createGame({ seed, players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `J${i}` })) });

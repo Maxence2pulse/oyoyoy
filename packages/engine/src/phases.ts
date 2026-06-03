@@ -115,7 +115,13 @@ function startNextRound(s: GameState): void {
   s._planche_tie = undefined;
   s._callIndex = 0;
   s.cuistotRoll = undefined;
-  for (const p of s.players) p.asleep = false; // l'endormissement ne dure qu'un tour
+  for (const p of s.players) {
+    p.asleep = false;
+    p.cannotVote = false;
+    p.forcedVoteTarget = null;
+    p.protectedBy = null;
+  }
+  s._protectionUsed = false;
   enter(s, 'DECOUVERTE');
   // Le nouveau tour tire immediatement sa Carte Ile.
   drawIsland(s);
