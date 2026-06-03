@@ -1,5 +1,35 @@
 // packages/engine/src/gold.ts
-import type { PlayerState, GameEvent } from './types.js';
+import type { PlayerState, GameEvent, GameState, IslandMods } from './types.js';
+
+export function defaultIslandMods(): IslandMods {
+  return {
+    goldGainBonus: 0, goldGainMultiplier: 1, noGoldGain: false, extraLossPerLoss: 0,
+    voteCostOverride: null, skipNavigation: false, skipPlanche: false, doublePlanche: false,
+    abilityGoldCost: 0, scorbutThreshold: null, medecinCap: null, sacrificedId: null,
+  };
+}
+
+export type GoldKind = 'GAIN' | 'LOSS' | 'NEUTRAL';
+
+/**
+ * Ajuste l'or en tenant compte des modificateurs de la Carte Ile du tour.
+ * - GAIN : bonus + multiplicateur ; annule si noGoldGain.
+ * - LOSS : perte aggravee par extraLossPerLoss.
+ * - NEUTRAL : transfert d'or (Voleuse, Moine, vote) — non modifie.
+ * Delegue le clamp + la mort a applyGoldDelta.
+ */
+export function changeGold(s: GameState, player: PlayerState, rawDelta: number, events: GameEvent[], kind: GoldKind): void {
+  const m = s.islandMods;
+  let delta = rawDelta;
+  if (m) {
+    if (kind === 'GAIN' && rawDelta > 0) {
+      delta = m.noGoldGain ? 0 : Math.floor(rawDelta * m.goldGainMultiplier) + m.goldGainBonus;
+    } else if (kind === 'LOSS' && rawDelta < 0) {
+      delta = rawDelta - m.extraLossPerLoss;
+    }
+  }
+  applyGoldDelta(player, delta, events);
+}
 
 /**
  * Ajuste l'or d'un joueur en respectant [0, maxGold].

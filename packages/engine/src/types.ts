@@ -3,6 +3,33 @@ import type { Faction, CharacterId } from '@oye/content';
 
 export type Phase = 'DECOUVERTE' | 'NAVIGATION' | 'NUIT' | 'PLANCHE' | 'TERMINE';
 
+export interface IslandMods {
+  /** Bonus additif applique a chaque GAIN d'or ce tour (Corne d'abondance). */
+  goldGainBonus: number;
+  /** Multiplicateur applique a chaque GAIN d'or ce tour (Ile de l'opulence). */
+  goldGainMultiplier: number;
+  /** Aucun gain d'or possible ce tour (Tresor maudit). */
+  noGoldGain: boolean;
+  /** Perte supplementaire a chaque PERTE d'or ce tour (Ile du mauvais oeil). */
+  extraLossPerLoss: number;
+  /** Cout du vote ce tour (override) ; null = defaut (1). Tribut=2, tournee=0. */
+  voteCostOverride: number | null;
+  /** Pas de Phase Navigation ce tour (Vents contraires). */
+  skipNavigation: boolean;
+  /** Pas de Phase Planche ce tour (Ile du Repit). */
+  skipPlanche: boolean;
+  /** Deux votes de Planche consecutifs (Le Kraken est affame). */
+  doublePlanche: boolean;
+  /** Cout en or pour utiliser une capacite ce tour (Pacte Maudit = 1). */
+  abilityGoldCost: number;
+  /** En dessous de ce seuil d'or, capacite interdite ce tour (Scorbut = 3) ; null = aucune. */
+  scorbutThreshold: number | null;
+  /** Plafond du soin du Medecin ce tour (Remedes perimes = 1) ; null = +3 normal. */
+  medecinCap: number | null;
+  /** Joueur sacrifie ce tour (Ile des Cannibales) : ni capacite, ni vote, inciblable. */
+  sacrificedId: string | null;
+}
+
 export interface PlayerState {
   /** Identifiant stable (fourni a la creation). */
   id: string;
@@ -62,6 +89,8 @@ export interface GameState {
   cuistotRoll?: number | undefined;
   /** Vrai si une protection du Cache-Sang a deja ete consommee lors de la Planche courante. */
   _protectionUsed?: boolean;
+  /** Modificateurs apportes par la Carte Ile du tour. Reinitialises chaque tour. */
+  islandMods?: IslandMods;
 }
 
 export interface VoteState {
@@ -120,7 +149,14 @@ export type GameEvent =
   | { type: 'PROTECTED'; targetId: string; byPlayerId: string }
   | { type: 'PROTECTION_REVEALED'; targetId: string; byPlayerId: string }
   | { type: 'FORCED_VOTE'; voterId: string; targetId: string }
-  | { type: 'REVOTE'; reason: 'PROTECTION' };
+  | { type: 'REVOTE'; reason: 'PROTECTION' }
+  | { type: 'ISLAND_EFFECT_APPLIED'; islandId: string }
+  | { type: 'PERSONA_GIVEN'; fromId: string; toId: string }
+  | { type: 'PERSONAS_SHUFFLED' }
+  | { type: 'GOLD_SWAPPED'; playerA: string; playerB: string }
+  | { type: 'SACRIFICED'; targetId: string }
+  /** Revelation privee : seul `playerId` voit la Carte Personnage de `aboutId`. */
+  | { type: 'PERSONA_PEEKED'; playerId: string; aboutId: string; character: CharacterId };
 
 export interface ApplyResult {
   state: GameState;
