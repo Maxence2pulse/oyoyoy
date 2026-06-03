@@ -14,7 +14,7 @@ function eligibleVoters(s: GameState): PlayerState[] {
  */
 export function isVotableTarget(s: GameState, voterId: string, targetId: string): boolean {
   const t = s.players.find((p) => p.id === targetId);
-  return !!t && t.alive && t.id !== voterId && t.character !== 'gouverneur';
+  return !!t && t.alive && t.id !== voterId;
 }
 
 /** Le prochain votant non encore passe (n'a ni vote ni decline). */

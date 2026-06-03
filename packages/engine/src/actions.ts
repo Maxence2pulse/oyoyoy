@@ -42,7 +42,7 @@ export function enumerateLegalActions(state: GameState, playerId: string): Actio
     case 'VOTE_TARGET':
       return state.players
         .filter((p) => isVotableTarget(state, playerId, p.id))
-        .map((p) => ({ type: 'VOTE_TARGET', playerId, targetId: p.id }));
+        .map((p) => ({ type: 'VOTE_TARGET' as const, playerId, targetId: p.id }));
     case 'GOUVERNEUR_TIEBREAK': {
       const tie = state._planche_tie ?? [];
       return tie.map((targetId) => ({ type: 'GOUVERNEUR_TIEBREAK', playerId, targetId }));
