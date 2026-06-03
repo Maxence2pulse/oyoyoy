@@ -24,6 +24,19 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
   }
 
   const events: GameEvent[] = [];
+
+  if (action.type !== 'ABILITY_SKIP') {
+    const actor = s.players.find((p) => p.id === action.playerId)!;
+    const mods = s.islandMods;
+    if (mods?.scorbutThreshold != null && actor.gold < mods.scorbutThreshold) {
+      throw new Error('Scorbut : capacite indisponible (or insuffisant)');
+    }
+    if (mods && mods.abilityGoldCost > 0) {
+      if (actor.gold <= mods.abilityGoldCost) throw new Error('Pacte Maudit : or insuffisant pour utiliser la capacite');
+      changeGold(s, actor, -mods.abilityGoldCost, events, 'NEUTRAL');
+    }
+  }
+
   switch (action.type) {
     case 'ABILITY_SKIP':
       events.push({ type: 'ABILITY_SKIPPED', playerId: action.playerId, character: action.character });
@@ -58,7 +71,8 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
     }
     case 'MEDECIN_HEAL': {
       const target = requireAliveTarget(s, action.targetId);
-      changeGold(s, target, +3, events, 'GAIN');
+      const heal = s.islandMods?.medecinCap ?? 3;
+      changeGold(s, target, +heal, events, 'GAIN');
       break;
     }
     case 'CANONNIERE_FIRE': {
@@ -175,6 +189,12 @@ export function enumerateAbilityActions(s: GameState): Action[] {
   const me = req.playerId;
   const actions: Action[] = [{ type: 'ABILITY_SKIP', playerId: me, character: req.character }];
   const aliveOthers = s.players.filter((p) => p.alive && p.id !== me);
+
+  const actor = s.players.find((p) => p.id === me);
+  const mods = s.islandMods;
+  const blockedByScorbut = mods?.scorbutThreshold != null && actor != null && actor.gold < mods.scorbutThreshold;
+  const blockedByCost = mods != null && mods.abilityGoldCost > 0 && actor != null && actor.gold <= mods.abilityGoldCost;
+  if (blockedByScorbut || blockedByCost) return actions; // seulement ABILITY_SKIP
 
   switch (req.character) {
     case 'charmeur':

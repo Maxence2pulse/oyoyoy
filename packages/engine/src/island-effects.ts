@@ -44,12 +44,13 @@ export const ISLAND_EFFECTS: Record<string, IslandEffect> = {
   },
   mauvais_oeil: (s) => { s.islandMods!.extraLossPerLoss += 1; },
   tresor_maudit: (s) => { s.islandMods!.noGoldGain = true; },
-  scorbut: noop, remedes_perimes: noop,
+  scorbut: (s) => { s.islandMods!.scorbutThreshold = 3; },
+  remedes_perimes: (s) => { s.islandMods!.medecinCap = 1; },
   tribut_planche: (s) => { s.islandMods!.voteCostOverride = 2; },
   oeil_pour_oeil: (s) => { s.islandMods!.retaliateOnLoss = true; },
   // Chaos
   ile_singe: noop, perroquet_farceur: noop, triangle_bermudes: noop, ile_revelations: noop,
-  ile_cannibales: noop, pacte_maudit: noop,
+  ile_cannibales: noop, pacte_maudit: (s) => { s.islandMods!.abilityGoldCost = 1; },
   // Nuit noire : cosmetique (l'app gere la confidentialite) -> pas d'effet mecanique.
   nuit_noire: noop,
   // Structure
