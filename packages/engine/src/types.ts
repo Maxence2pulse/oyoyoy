@@ -49,7 +49,7 @@ export interface GameState {
   /** ids des joueurs ayant decline le vote ce tour (interne). */
   _declined?: string[];
   /** Index courant dans l'ordre d'appel de la phase active (Navigation/Nuit). */
-  _callIndex?: number;
+  _callIndex?: number | undefined;
   /** Derniere cible par personnage actif, pour la regle "pas 2x de suite" (characterId -> playerId). */
   lastTargets?: Record<string, string>;
   /** Resultat du de du Cuistot pour le tour courant (cap de repartition), ou undefined. */

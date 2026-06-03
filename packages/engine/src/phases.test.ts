@@ -2,9 +2,26 @@
 import { describe, it, expect } from 'vitest';
 import { createGame } from './setup.js';
 import { advance } from './phases.js';
+import { applyAction } from './actions.js';
+import type { GameState } from './types.js';
 
 function game(n = 7, seed = 1) {
   return createGame({ seed, players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `J${i}` })) });
+}
+
+/**
+ * Avance d'un cran puis passe systematiquement toutes les requetes ABILITY (Plan 2 :
+ * les phases Navigation/Nuit appellent les capacites). S'arrete des qu'une autre
+ * attente apparait (vote) ou qu'un nouveau tour est pret (awaiting null, round avance).
+ */
+function advanceSkippingAbilities(s: GameState): GameState {
+  let cur = advance(s);
+  let guard = 0;
+  while (cur.awaiting?.type === 'ABILITY' && guard++ < 200) {
+    const a = cur.awaiting;
+    cur = applyAction(cur, { type: 'ABILITY_SKIP', playerId: a.playerId, character: a.character }).state;
+  }
+  return cur;
 }
 
 describe('advance (sans capacites)', () => {
@@ -15,17 +32,17 @@ describe('advance (sans capacites)', () => {
   });
 
   it('au tour 1, saute la Phase Planche et passe au tour 2', () => {
-    // Tour 1 : pas de vote. advance doit traverser Decouverte->Navigation->Nuit
-    // puis demarrer le tour 2 en Decouverte (sans s'arreter sur un vote).
-    const s = advance(game());
+    // Tour 1 : pas de vote. En passant les appels de capacite (Plan 2), advance doit
+    // traverser Decouverte->Navigation->Nuit puis demarrer le tour 2 en Decouverte.
+    const s = advanceSkippingAbilities(game());
     expect(s.round).toBe(2);
     expect(s.phase).toBe('DECOUVERTE');
     expect(s.awaiting).toBeNull();
   });
 
   it('a partir du tour 2, s arrete pour le vote (awaiting VOTE_DECLARE)', () => {
-    let s = advance(game()); // -> tour 2, Decouverte deja faite ? on re-advance le tour 2
-    s = advance(s); // tour 2 : Decouverte -> Navigation -> Nuit -> PLANCHE (attente vote)
+    let s = advanceSkippingAbilities(game()); // -> tour 2, Decouverte (awaiting null)
+    s = advanceSkippingAbilities(s); // tour 2 : Decouverte -> Navigation -> Nuit -> PLANCHE (attente vote)
     expect(s.phase).toBe('PLANCHE');
     expect(s.awaiting?.type).toBe('VOTE_DECLARE');
   });

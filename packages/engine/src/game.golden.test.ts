@@ -39,7 +39,11 @@ function driveTowardNobleVictory(s: GameState, onStep?: (s: GameState) => void):
     }
     const a = s.awaiting;
     const target = aliveEnemyOfNobles(s);
-    if (a.type === 'VOTE_DECLARE') {
+    if (a.type === 'ABILITY') {
+      // Plan 2 : les phases Navigation/Nuit posent des requetes ABILITY. Ce scenario
+      // golden (perimetre Plan 1) ne pilote aucune capacite : on les passe systematiquement.
+      s = applyAction(s, { type: 'ABILITY_SKIP', playerId: a.playerId, character: a.character }).state;
+    } else if (a.type === 'VOTE_DECLARE') {
       // On vote tant qu'un ennemi des Nobles existe encore.
       s = applyAction(s, { type: 'VOTE_DECLARE', playerId: a.playerId, willVote: target !== undefined }).state;
     } else if (a.type === 'VOTE_TARGET') {

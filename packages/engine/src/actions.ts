@@ -1,5 +1,6 @@
 // packages/engine/src/actions.ts
 import { declareVote, castVote, governorTiebreak, isVotableTarget } from './voting.js';
+import { applyAbility, isAbilityAction, enumerateAbilityActions } from './abilities.js';
 import { advance } from './phases.js';
 import type { Action, ApplyResult, GameEvent, GameState } from './types.js';
 
@@ -11,16 +12,20 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
   const s = structuredClone(state);
   const events: GameEvent[] = [];
 
-  switch (action.type) {
-    case 'VOTE_DECLARE':
-      events.push(...declareVote(s, action.playerId, action.willVote));
-      break;
-    case 'VOTE_TARGET':
-      events.push(...castVote(s, action.playerId, action.targetId));
-      break;
-    case 'GOUVERNEUR_TIEBREAK':
-      events.push(...governorTiebreak(s, action.playerId, action.targetId));
-      break;
+  if (isAbilityAction(action)) {
+    events.push(...applyAbility(s, action));
+  } else {
+    switch (action.type) {
+      case 'VOTE_DECLARE':
+        events.push(...declareVote(s, action.playerId, action.willVote));
+        break;
+      case 'VOTE_TARGET':
+        events.push(...castVote(s, action.playerId, action.targetId));
+        break;
+      case 'GOUVERNEUR_TIEBREAK':
+        events.push(...governorTiebreak(s, action.playerId, action.targetId));
+        break;
+    }
   }
 
   s.log.push(...events);
@@ -32,6 +37,7 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
 export function enumerateLegalActions(state: GameState, playerId: string): Action[] {
   const a = state.awaiting;
   if (!a || a.playerId !== playerId) return [];
+  if (a.type === 'ABILITY') return enumerateAbilityActions(state);
 
   switch (a.type) {
     case 'VOTE_DECLARE': {

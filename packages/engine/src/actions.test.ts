@@ -5,10 +5,21 @@ import { advance } from './phases.js';
 import { applyAction, enumerateLegalActions } from './actions.js';
 import type { GameState } from './types.js';
 
+/** Avance en passant systematiquement les requetes ABILITY (Plan 2). */
+function advanceSkippingAbilities(s: GameState): GameState {
+  let cur = advance(s);
+  let guard = 0;
+  while (cur.awaiting?.type === 'ABILITY' && guard++ < 200) {
+    const a = cur.awaiting;
+    cur = applyAction(cur, { type: 'ABILITY_SKIP', playerId: a.playerId, character: a.character }).state;
+  }
+  return cur;
+}
+
 function gameAtVote(n = 7, seed = 4): GameState {
   let s = createGame({ seed, players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `J${i}` })) });
-  s = advance(s);
-  s = advance(s);
+  s = advanceSkippingAbilities(s);
+  s = advanceSkippingAbilities(s);
   return s;
 }
 
