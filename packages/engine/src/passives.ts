@@ -61,7 +61,12 @@ export function enqueueAbilityLossOffers(
   const lethal = !!victim && !victim.alive;
   s.pendingInterrupts ??= [];
   // Gardien de l'Ancre : empilage ajoute par la tache 7 (en PREMIER).
-  // Maitre de la Poudre : empilage ajoute par la tache 6 (en DEUXIEME).
+  // Maitre de la Poudre : amplifie la perte, seulement si la victime a survecu au coup initial.
+  if (victim && victim.alive) {
+    for (const mp of s.players.filter((p) => p.alive && p.character === 'maitre_poudre' && p.id !== victimId && p.gold > 0)) {
+      s.pendingInterrupts.push({ kind: 'MAITRE_POUDRE', playerId: mp.id, victimId });
+    }
+  }
   // Capitaine : si la victime est morte du coup, prendre 1 or au tueur.
   if (lethal) {
     for (const cap of s.players.filter((p) => p.alive && p.character === 'capitaine' && p.id !== attackerId && p.id !== victimId)) {
@@ -93,6 +98,12 @@ export function offerValid(s: GameState, offer: PassiveOffer): boolean {
       const victim = s.players.find((p) => p.id === offer.victimId);
       // Tient si le Capitaine vit, le tueur vit & solvable (pour lui prendre 1) et la victime est bien morte.
       return !!cap && cap.alive && !!killer && killer.alive && killer.gold > 0 && !!victim && !victim.alive;
+    }
+    case 'MAITRE_POUDRE': {
+      const mp = s.players.find((p) => p.id === offer.playerId);
+      const victim = s.players.find((p) => p.id === offer.victimId);
+      // Tient si le Maitre est vivant & solvable (or > 0) et que la victime est toujours vivante.
+      return !!mp && mp.alive && mp.gold > 0 && !!victim && victim.alive;
     }
     // Branche par les taches concretes. Par defaut : le porteur doit etre defini.
     default:
@@ -179,6 +190,18 @@ export function applyPassive(s: GameState, action: Action): GameEvent[] {
       events.push({ type: 'PASSIVE_TRIGGERED', passive: 'capitaine', playerId: cap.id });
       return events;
     }
+    case 'MAITRE_POUDRE_SPEND': {
+      const mp = s.players.find((p) => p.id === offer.playerId)!;
+      const victim = s.players.find((p) => p.id === action.victimId);
+      const k = action.amount;
+      if (!Number.isInteger(k) || k < 1 || k > 3) throw new Error('Montant invalide (Maitre de la Poudre)');
+      if (mp.gold < k) throw new Error('Or insuffisant (Maitre de la Poudre)');
+      if (!victim || !victim.alive) throw new Error('Cible invalide (Maitre de la Poudre)');
+      changeGold(s, mp, -k, events, 'NEUTRAL');   // depense du Maitre (non aggravee par l'Ile)
+      changeGold(s, victim, -k, events, 'LOSS');  // perte infligee a la victime (peut la tuer)
+      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'maitre_poudre', playerId: mp.id });
+      return events;
+    }
     default:
       throw new Error(`Action passive non geree: ${action.type}`);
   }
@@ -201,6 +224,13 @@ export function enumeratePassiveActions(s: GameState): Action[] {
   }
   if (offer.kind === 'CAPITAINE') {
     actions.push({ type: 'CAPITAINE_TAKE', playerId: me, killerId: offer.killerId });
+  }
+  if (offer.kind === 'MAITRE_POUDRE') {
+    const mp = s.players.find((p) => p.id === me);
+    const maxK = Math.min(3, mp?.gold ?? 0);
+    for (let k = 1; k <= maxK; k++) {
+      actions.push({ type: 'MAITRE_POUDRE_SPEND', playerId: me, victimId: offer.victimId, amount: k });
+    }
   }
   // Options concretes ajoutees par les taches suivantes selon offer.kind.
   return actions;
