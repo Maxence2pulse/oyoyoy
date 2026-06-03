@@ -6,4 +6,5 @@ export { deriveWinner } from './victory.js';
 export { createRng } from './rng.js';
 export type {
   GameState, PlayerState, Phase, Action, ActionRequest, GameEvent, GameConfig, ApplyResult, VoteState,
+  PassiveOffer, DeathCause,
 } from './types.js';
