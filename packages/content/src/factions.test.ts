@@ -17,7 +17,7 @@ describe('factions', () => {
 
   it('chaque ligne somme au nombre de joueurs', () => {
     for (let n = 7; n <= 26; n++) {
-      const d = FACTION_DISTRIBUTION[n];
+      const d = FACTION_DISTRIBUTION[n]!;
       expect(d.PIRATE + d.NOBLE + d.ECUME).toBe(n);
     }
   });
