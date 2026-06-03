@@ -1,5 +1,5 @@
 // packages/engine/src/actions.ts
-import { declareVote, castVote, governorTiebreak } from './voting.js';
+import { declareVote, castVote, governorTiebreak, isVotableTarget } from './voting.js';
 import { advance } from './phases.js';
 import type { Action, ApplyResult, GameEvent, GameState } from './types.js';
 
@@ -41,7 +41,7 @@ export function enumerateLegalActions(state: GameState, playerId: string): Actio
       ];
     case 'VOTE_TARGET':
       return state.players
-        .filter((p) => p.alive && p.id !== playerId && p.character !== 'gouverneur')
+        .filter((p) => isVotableTarget(state, playerId, p.id))
         .map((p) => ({ type: 'VOTE_TARGET', playerId, targetId: p.id }));
     case 'GOUVERNEUR_TIEBREAK': {
       const tie = state._planche_tie ?? [];

@@ -1,10 +1,20 @@
 // packages/engine/src/voting.ts
-import { createRng } from './rng.js';
+import { createRng, roundSeed, TIEBREAK_SALT } from './rng.js';
 import type { GameState, GameEvent, PlayerState } from './types.js';
 
 /** Joueurs sollicites pour voter : vivants, hors Gouverneur, dans l'ordre de table. */
 function eligibleVoters(s: GameState): PlayerState[] {
   return s.players.filter((p) => p.alive && p.character !== 'gouverneur');
+}
+
+/**
+ * Cible de vote legale : joueur vivant, distinct du votant, et non Gouverneur
+ * (le Gouverneur est immunise a la Planche). Predicat partage entre `castVote`
+ * et `enumerateLegalActions` pour eviter toute divergence.
+ */
+export function isVotableTarget(s: GameState, voterId: string, targetId: string): boolean {
+  const t = s.players.find((p) => p.id === targetId);
+  return !!t && t.alive && t.id !== voterId && t.character !== 'gouverneur';
 }
 
 /** Le prochain votant non encore passe (n'a ni vote ni decline). */
@@ -53,7 +63,7 @@ export function declareVote(s: GameState, playerId: string, willVote: boolean): 
   const events: GameEvent[] = [];
   if (willVote) {
     const player = s.players.find((p) => p.id === playerId)!;
-    // payer 1 or (importer applyGoldDelta cause une dependance circulaire avec gold ? non, gold n'importe pas voting)
+    // Paiement du vote : 1 Piece d'or (clamp a 0).
     player.gold = Math.max(0, player.gold - vote.cost);
     events.push({ type: 'GOLD_CHANGED', playerId, delta: -vote.cost, gold: player.gold });
     vote.voters.push(playerId);
@@ -69,8 +79,7 @@ export function castVote(s: GameState, playerId: string, targetId: string): Game
   if (s.awaiting?.type !== 'VOTE_TARGET' || s.awaiting.playerId !== playerId) {
     throw new Error(`Cible de vote inattendue de ${playerId}`);
   }
-  const target = s.players.find((p) => p.id === targetId);
-  if (!target || !target.alive) throw new Error(`Cible de vote invalide: ${targetId}`);
+  if (!isVotableTarget(s, playerId, targetId)) throw new Error(`Cible de vote invalide: ${targetId}`);
   s.vote!.ballots[playerId] = targetId;
   promptNext(s);
   return [];
@@ -81,12 +90,16 @@ export function governorTiebreak(s: GameState, playerId: string, targetId: strin
     throw new Error('Tiebreak inattendu');
   }
   const events = eliminate(s, targetId);
+  s._planche_done = true; // tiebreak Gouverneur tranche : Planche finalisee
   s.awaiting = null;
   return events;
 }
 
-/** Vrai si tous les votants ont decide ET, le cas echeant, le tiebreak Gouverneur a ete tranche. */
-export function isVoteResolved(s: GameState): boolean {
+/**
+ * Resout le vote si tous les votants ont decide (MUTE : compte, elimine, pose
+ * eventuellement un tiebreak Gouverneur). Retourne vrai si la Planche est finalisee.
+ */
+export function resolveVoteIfReady(s: GameState): boolean {
   if (!s.vote) return false;
   if (s.awaiting) return false; // encore une action en attente
   if (allDecided(s) && !s._planche_done) {
@@ -116,7 +129,7 @@ function resolve(s: GameState): void {
 
   if (leaders.length === 1) {
     eliminateInto(s, leaders[0]!);
-    s._planche_done = true;
+    s._planche_done = true; // victoire majoritaire : Planche finalisee
     return;
   }
 
@@ -125,11 +138,11 @@ function resolve(s: GameState): void {
   if (gov && gov.alive) {
     s.awaiting = { type: 'GOUVERNEUR_TIEBREAK', playerId: gov.id };
     s._planche_tie = leaders;
-    return;
+    return; // finalisation differee a governorTiebreak
   }
-  const rng = createRng(s.rngSeed + s.round * 7777);
+  const rng = createRng(roundSeed(s.rngSeed, s.round, TIEBREAK_SALT));
   eliminateInto(s, leaders[rng.int(leaders.length)]!);
-  s._planche_done = true;
+  s._planche_done = true; // tiebreak RNG : Planche finalisee
 }
 
 function eliminateInto(s: GameState, targetId: string): void {
@@ -137,10 +150,14 @@ function eliminateInto(s: GameState, targetId: string): void {
   s.log.push(...events);
 }
 
+/**
+ * Tue le joueur (alive=false, gold=0) et retourne l'event PLAYER_DIED.
+ * NE finalise PAS la Planche : c'est la responsabilite de chaque appelant
+ * (resolve pour majorite/tiebreak RNG, governorTiebreak pour le tiebreak Gouverneur).
+ */
 function eliminate(s: GameState, targetId: string): GameEvent[] {
   const target = s.players.find((p) => p.id === targetId)!;
   target.alive = false;
   target.gold = 0;
-  s._planche_done = true;
   return [{ type: 'PLAYER_DIED', playerId: targetId, cause: 'PLANCHE' }];
 }

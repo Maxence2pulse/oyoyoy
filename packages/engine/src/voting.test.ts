@@ -2,7 +2,8 @@
 import { describe, it, expect } from 'vitest';
 import { createGame } from './setup.js';
 import { advance } from './phases.js';
-import { applyAction } from './actions.js';
+import { applyAction, enumerateLegalActions } from './actions.js';
+import { resolveVoteIfReady } from './voting.js';
 import type { GameState } from './types.js';
 
 function gameAtVote(n = 7, seed = 3): GameState {
@@ -66,5 +67,88 @@ describe('vote vanilla', () => {
     }
     expect(s.players.find((p) => p.id === target.id)!.alive).toBe(false);
     expect(s.log.some((e) => e.type === 'PLAYER_DIED' && e.playerId === target.id && e.cause === 'PLANCHE')).toBe(true);
+  });
+
+  it('egalite avec Gouverneur vivant : tiebreak Gouverneur puis elimination du choisi', () => {
+    let s = gameAtVote(7, 3);
+    const gov = s.players.find((p) => p.character === 'gouverneur')!;
+    // Deux cibles distinctes, non-gouverneur, vivantes.
+    const targets = s.players.filter((p) => p.alive && p.character !== 'gouverneur').slice(0, 2);
+    expect(targets.length).toBe(2);
+    const [a, b] = targets;
+
+    // Faire voter exactement deux votants, chacun pour une cible distincte (1 vote / cible
+    // => egalite), tous les autres declinent. On ne fait jamais voter a ou b eux-memes,
+    // pour ne pas affecter l'egalite.
+    let votesCast = 0;
+    let guard = 0;
+    while (s.phase === 'PLANCHE' && s.awaiting?.type !== 'GOUVERNEUR_TIEBREAK' && guard++ < 100) {
+      const aw = s.awaiting!;
+      if (aw.type === 'VOTE_DECLARE') {
+        // Les deux premiers votants (hors a/b) votent ; les autres declinent.
+        const willVote = votesCast < 2 && aw.playerId !== a!.id && aw.playerId !== b!.id;
+        s = applyAction(s, { type: 'VOTE_DECLARE', playerId: aw.playerId, willVote }).state;
+      } else if (aw.type === 'VOTE_TARGET') {
+        const targetId = votesCast === 0 ? a!.id : b!.id;
+        votesCast += 1;
+        s = applyAction(s, { type: 'VOTE_TARGET', playerId: aw.playerId, targetId }).state;
+      }
+    }
+
+    expect(s.awaiting?.type).toBe('GOUVERNEUR_TIEBREAK');
+    expect(s.awaiting?.playerId).toBe(gov.id);
+
+    // Le Gouverneur tranche en faveur de a : a est elimine, la partie avance.
+    const legal = enumerateLegalActions(s, gov.id);
+    expect(legal.map((x) => (x.type === 'GOUVERNEUR_TIEBREAK' ? x.targetId : '')).sort())
+      .toEqual([a!.id, b!.id].sort());
+    s = applyAction(s, { type: 'GOUVERNEUR_TIEBREAK', playerId: gov.id, targetId: a!.id }).state;
+
+    expect(s.players.find((p) => p.id === a!.id)!.alive).toBe(false);
+    expect(s.players.find((p) => p.id === b!.id)!.alive).toBe(true);
+    expect(s.log.some((e) => e.type === 'PLAYER_DIED' && e.playerId === a!.id && e.cause === 'PLANCHE')).toBe(true);
+    // Partie avancee : nouveau tour (round 3, Decouverte) avec awaiting null.
+    expect(s.round).toBe(3);
+    expect(s.awaiting).toBeNull();
+  });
+
+  it('egalite avec Gouverneur mort : elimination RNG deterministe (meme seed -> meme mort)', () => {
+    // Construit un etat de vote en egalite avec le Gouverneur mort, et exerce
+    // directement la branche d'egalite RNG de resolve via resolveVoteIfReady.
+    function tiedState(): GameState {
+      const s = createGame({
+        seed: 42,
+        players: Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, name: `J${i}` })),
+      });
+      // Tuer le Gouverneur pour forcer le chemin RNG.
+      const gov = s.players.find((p) => p.character === 'gouverneur')!;
+      gov.alive = false;
+      // Deux cibles distinctes vivantes (non-gouverneur).
+      const [a, b] = s.players.filter((p) => p.alive && p.character !== 'gouverneur').slice(0, 2);
+      s.phase = 'PLANCHE';
+      s.round = 2;
+      s.awaiting = null;
+      // Egalite : deux votants distincts, un vote chacun pour a et b. Tous les
+      // autres votants eligibles ont decline (sinon nextVoter !== undefined).
+      const voters = s.players.filter((p) => p.alive && p.character !== 'gouverneur');
+      const [v1, v2, ...rest] = voters;
+      s.vote = { voters: [v1!.id, v2!.id], ballots: { [v1!.id]: a!.id, [v2!.id]: b!.id }, cost: 1 };
+      s._declined = rest.map((p) => p.id);
+      return s;
+    }
+
+    const s1 = tiedState();
+    const done1 = resolveVoteIfReady(s1);
+    expect(done1).toBe(true);
+    const dead1 = s1.players.filter((p) => !p.alive && p.character !== 'gouverneur');
+    expect(dead1.length).toBe(1);
+    expect(s1.log.some((e) => e.type === 'PLAYER_DIED' && e.cause === 'PLANCHE')).toBe(true);
+    expect(s1.awaiting).toBeNull();
+
+    // Determinisme : meme seed/round -> meme elimine.
+    const s2 = tiedState();
+    resolveVoteIfReady(s2);
+    const dead2 = s2.players.filter((p) => !p.alive && p.character !== 'gouverneur');
+    expect(dead2[0]!.id).toBe(dead1[0]!.id);
   });
 });

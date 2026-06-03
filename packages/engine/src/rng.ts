@@ -32,3 +32,13 @@ export function createRng(seed: number): Rng {
   };
   return { next, int, die, shuffle };
 }
+
+/** Sel pour deriver la graine du tirage d'ile (decorrele du tiebreak). */
+export const ISLAND_SALT = 1000;
+/** Sel pour deriver la graine du tiebreak RNG (decorrele du tirage d'ile). */
+export const TIEBREAK_SALT = 7777;
+
+/** Derive une graine deterministe par tour a partir de la graine de base et d'un sel. */
+export function roundSeed(baseSeed: number, round: number, salt: number): number {
+  return baseSeed + round * salt;
+}

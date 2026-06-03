@@ -1,8 +1,8 @@
 // packages/engine/src/phases.ts
 import { ISLANDS } from '@oye/content';
-import { createRng } from './rng.js';
+import { createRng, roundSeed, ISLAND_SALT } from './rng.js';
 import { deriveWinner } from './victory.js';
-import { openVote, isVoteResolved } from './voting.js';
+import { openVote, resolveVoteIfReady } from './voting.js';
 import type { GameState, GameEvent } from './types.js';
 
 /**
@@ -15,7 +15,8 @@ export function advance(state: GameState): GameState {
 
   // Boucle jusqu'a un point d'attente ou la fin.
   // Garde-fou anti-boucle infinie.
-  for (let guard = 0; guard < 1000; guard++) {
+  const MAX_ADVANCE_STEPS = 1000;
+  for (let guard = 0; guard < MAX_ADVANCE_STEPS; guard++) {
     if (s.phase === 'TERMINE' || s.awaiting) return s;
 
     const winner = deriveWinner(s.players);
@@ -28,7 +29,10 @@ export function advance(state: GameState): GameState {
 
     switch (s.phase) {
       case 'DECOUVERTE': {
-        // L'ile a deja pu etre tiree a l'ouverture du tour (startNextRound).
+        // L'ile du tour est tiree a l'ouverture du tour (startNextRound pour les
+        // tours >=2, et ce cas DECOUVERTE pour le tour 1 via la garde
+        // currentIsland===null), afin qu'advance s'arrete sur la Decouverte pour
+        // que les joueurs voient la carte avant la Navigation.
         if (s.currentIsland === null) drawIsland(s);
         enter(s, 'NAVIGATION');
         break;
@@ -54,7 +58,7 @@ export function advance(state: GameState): GameState {
           openVote(s); // pose awaiting = VOTE_DECLARE du premier votant potentiel
           return s;
         }
-        if (isVoteResolved(s)) {
+        if (resolveVoteIfReady(s)) {
           startNextRound(s);
           return s; // un nouveau tour est un point d'arret (ile tiree, awaiting null)
         } else {
@@ -63,7 +67,7 @@ export function advance(state: GameState): GameState {
       }
     }
   }
-  return s;
+  throw new Error('advance: boucle non convergente (bug)');
 }
 
 function enter(s: GameState, phase: GameState['phase']): void {
@@ -71,6 +75,10 @@ function enter(s: GameState, phase: GameState['phase']): void {
   s.log.push({ type: 'PHASE_ENTERED', phase, round: s.round });
 }
 
+// L'ile du tour est tiree a l'ouverture du tour (startNextRound pour les tours >=2,
+// et le cas DECOUVERTE pour le tour 1 via la garde currentIsland===null), afin
+// qu'advance s'arrete sur la Decouverte pour que les joueurs voient la carte avant
+// la Navigation.
 function startNextRound(s: GameState): void {
   s.round += 1;
   s.currentIsland = null;
@@ -84,7 +92,7 @@ function startNextRound(s: GameState): void {
 }
 
 function drawIsland(s: GameState): void {
-  const rng = createRng(s.rngSeed + s.round * 1000);
+  const rng = createRng(roundSeed(s.rngSeed, s.round, ISLAND_SALT));
   const idx = rng.int(ISLANDS.length);
   const island = ISLANDS[idx]!;
   s.currentIsland = island.id;

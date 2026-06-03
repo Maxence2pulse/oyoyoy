@@ -25,7 +25,7 @@ export interface GameConfig {
 
 export interface GameState {
   players: PlayerState[];
-  /** Index dans `players` du tour de table (place physique). */
+  /** Phase courante du tour. */
   phase: Phase;
   /** Numero de tour, commence a 1. */
   round: number;
