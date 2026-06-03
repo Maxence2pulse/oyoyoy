@@ -47,7 +47,12 @@ export function enumerateLegalActions(state: GameState, playerId: string): Actio
     case 'VOTE_DECLARE': {
       const voteCost = state.vote?.cost ?? 1;
       const voter = state.players.find((p) => p.id === playerId);
-      const canVote = voter !== undefined && voter.gold > voteCost;
+      // Voter exige : assez d'or ET au moins une cible votable. Sans cible
+      // (ex. fin de partie : il ne reste que le Gouverneur, immunise a la
+      // Planche), declarer willVote menerait a un VOTE_TARGET sans option
+      // legale (blocage). On ne propose alors que le refus.
+      const hasTarget = state.players.some((p) => isVotableTarget(state, playerId, p.id));
+      const canVote = voter !== undefined && voter.gold > voteCost && hasTarget;
       const actions: Action[] = [];
       if (canVote) actions.push({ type: 'VOTE_DECLARE', playerId, willVote: true });
       actions.push({ type: 'VOTE_DECLARE', playerId, willVote: false });

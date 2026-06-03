@@ -4,6 +4,7 @@ import { createGame } from './setup.js';
 import { advance } from './phases.js';
 import { applyAction, enumerateLegalActions } from './actions.js';
 import { resolveVoteIfReady } from './voting.js';
+import { defaultIslandMods } from './gold.js';
 import type { GameState } from './types.js';
 
 /** Avance en passant systematiquement les requetes ABILITY (Plan 2). */
@@ -195,5 +196,53 @@ describe('vote vanilla', () => {
     resolveVoteIfReady(s2);
     const dead2 = s2.players.filter((p) => !p.alive && p.character !== 'gouverneur');
     expect(dead2[0]!.id).toBe(dead1[0]!.id);
+  });
+});
+
+describe('vote sans cible votable (fin de partie : reste le Gouverneur)', () => {
+  // Construit un etat PLANCHE ou seuls survivent un votant (non-Gouverneur) et
+  // le Gouverneur. Le Gouverneur est immunise a la Planche => le votant n'a
+  // aucune cible. Sans garde, declarer willVote menerait a un VOTE_TARGET sans
+  // option legale (soft-lock). Regression du correctif de robustesse du vote.
+  function plancheGouverneurEtUnAutre(): GameState {
+    const voter: import('./types.js').PlayerState = {
+      id: 'v', name: 'V', isBot: false, faction: 'ECUME', character: 'croque_mort',
+      gold: 5, maxGold: 7, alive: true,
+    };
+    const gov: import('./types.js').PlayerState = {
+      id: 'g', name: 'G', isBot: false, faction: 'NOBLE', character: 'gouverneur',
+      gold: 5, maxGold: 10, alive: true,
+    };
+    const s: GameState = {
+      players: [voter, gov], phase: 'PLANCHE', round: 2, awaiting: null,
+      currentIsland: null, vote: null, winner: null, rngSeed: 1, log: [],
+      islandMods: defaultIslandMods(), pendingInterrupts: [],
+    };
+    return advance(s); // ouvre le vote, pose VOTE_DECLARE sur le votant
+  }
+
+  it('ne propose que le refus (pas de willVote=true sans cible)', () => {
+    const s = plancheGouverneurEtUnAutre();
+    expect(s.awaiting?.type).toBe('VOTE_DECLARE');
+    const actions = enumerateLegalActions(s, s.awaiting!.playerId);
+    expect(actions).toContainEqual({ type: 'VOTE_DECLARE', playerId: 'v', willVote: false });
+    expect(actions.some((a) => a.type === 'VOTE_DECLARE' && a.willVote === true)).toBe(false);
+  });
+
+  it('refuser le vote fait converger la Planche sans blocage (tour suivant)', () => {
+    let s = plancheGouverneurEtUnAutre();
+    const pid = s.awaiting!.playerId;
+    s = applyAction(s, { type: 'VOTE_DECLARE', playerId: pid, willVote: false }).state;
+    // Personne d'autre a voter : la Planche se resout (aucune condamnation) et
+    // un nouveau tour demarre (ou la partie se termine), sans soft-lock.
+    expect(s.awaiting?.type).not.toBe('VOTE_TARGET');
+    const gov = s.players.find((p) => p.character === 'gouverneur')!;
+    expect(gov.alive).toBe(true); // immunise a la Planche
+  });
+
+  it('declarer willVote=true est rejete quand il ne reste que le Gouverneur', () => {
+    const s = plancheGouverneurEtUnAutre();
+    const pid = s.awaiting!.playerId;
+    expect(() => applyAction(s, { type: 'VOTE_DECLARE', playerId: pid, willVote: true })).toThrow();
   });
 });

@@ -92,6 +92,11 @@ export function declareVote(s: GameState, playerId: string, willVote: boolean): 
     if (player.gold <= vote.cost) {
       throw new Error('Vote impossible : or insuffisant pour payer sans mourir');
     }
+    // Sans cible votable (ex. il ne reste que le Gouverneur, immunise a la
+    // Planche), voter menerait a un VOTE_TARGET sans option : refus impose.
+    if (!s.players.some((p) => isVotableTarget(s, playerId, p.id))) {
+      throw new Error('Vote impossible : aucune cible votable');
+    }
     // Paiement du vote via le chemin canonique (emet GOLD_CHANGED proprement).
     // Gold > cost est garanti ci-dessus, donc applyGoldDelta ne declenchera jamais la mort.
     applyGoldDelta(s, player, -vote.cost, events);
