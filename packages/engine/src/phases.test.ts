@@ -37,3 +37,31 @@ describe('advance (sans capacites)', () => {
     expect(a.round).toBe(b.round);
   });
 });
+
+describe('advance — appel des capacites', () => {
+  function gameAt(n = 7, seed = 1) {
+    return createGame({ seed, players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `J${i}` })) });
+  }
+
+  it('en Navigation, s arrete sur une requete ABILITY pour un actif de jour vivant', () => {
+    const s = advance(gameAt());
+    // round 2, DECOUVERTE faite ; un 2e advance entre en NAVIGATION
+    const s2 = advance(s);
+    // s2 doit etre soit ABILITY (un actif de jour present) soit avoir traverse jusqu'au vote si aucun actif de jour
+    // Pour 7 joueurs, le set inclut charmeur+gouverneur+flibustier+medecin -> il y a des actifs de jour.
+    expect(s2.awaiting?.type).toBe('ABILITY');
+    const reqChar = (s2.awaiting as { character: string }).character;
+    // Le personnage appele appartient a l'ordre de jour
+    expect(['charmeur', 'gouverneur', 'flibustier', 'medecin', 'canonniere', 'cuistot']).toContain(reqChar);
+  });
+
+  it('saute les personnages absents / morts (ne pose ABILITY que pour des porteurs vivants)', () => {
+    let s = advance(gameAt());
+    s = advance(s);
+    if (s.awaiting?.type === 'ABILITY') {
+      const holder = s.players.find((p) => p.character === (s.awaiting as { character: string }).character)!;
+      expect(holder.alive).toBe(true);
+      expect(holder.asleep ?? false).toBe(false);
+    }
+  });
+});

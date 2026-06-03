@@ -1,9 +1,10 @@
 // packages/engine/src/phases.ts
-import { ISLANDS } from '@oye/content';
+import { ISLANDS, DAY_CALL_ORDER, NIGHT_CALL_ORDER } from '@oye/content';
 import { createRng, roundSeed, ISLAND_SALT } from './rng.js';
 import { deriveWinner } from './victory.js';
 import { openVote, resolveVoteIfReady } from './voting.js';
-import type { GameState, GameEvent } from './types.js';
+import type { GameState, GameEvent, ActionRequest } from './types.js';
+import type { CharacterId } from '@oye/content';
 
 /**
  * Fait progresser l'etat jusqu'au prochain point d'attente d'action (awaiting != null),
@@ -38,12 +39,16 @@ export function advance(state: GameState): GameState {
         break;
       }
       case 'NAVIGATION': {
-        // Plan 1 : aucune capacite de jour. Traversee immediate.
+        const next = scanCallOrder(s, DAY_CALL_ORDER);
+        if (next) { s.awaiting = next; return s; }
+        s._callIndex = 0;
         enter(s, 'NUIT');
         break;
       }
       case 'NUIT': {
-        // Plan 1 : aucune capacite de nuit. Traversee immediate.
+        const next = scanCallOrder(s, NIGHT_CALL_ORDER);
+        if (next) { s.awaiting = next; return s; }
+        s._callIndex = undefined;
         if (s.round === 1) {
           // Tour 1 : pas de Phase Planche -> tour suivant.
           startNextRound(s);
@@ -75,6 +80,23 @@ function enter(s: GameState, phase: GameState['phase']): void {
   s.log.push({ type: 'PHASE_ENTERED', phase, round: s.round });
 }
 
+/**
+ * Parcourt l'ordre d'appel a partir de `s._callIndex` et renvoie la requete ABILITY
+ * pour le premier personnage dont le porteur est vivant et non endormi.
+ * Saute les personnages absents, morts ou endormis (en avancant _callIndex).
+ * Renvoie null quand l'ordre est epuise.
+ */
+function scanCallOrder(s: GameState, order: readonly CharacterId[]): ActionRequest | null {
+  s._callIndex ??= 0;
+  while (s._callIndex < order.length) {
+    const charId = order[s._callIndex]!;
+    const holder = s.players.find((p) => p.alive && p.character === charId);
+    if (!holder || holder.asleep) { s._callIndex++; continue; }
+    return { type: 'ABILITY', playerId: holder.id, character: charId };
+  }
+  return null;
+}
+
 // L'ile du tour est tiree a l'ouverture du tour (startNextRound pour les tours >=2,
 // et le cas DECOUVERTE pour le tour 1 via la garde currentIsland===null), afin
 // qu'advance s'arrete sur la Decouverte pour que les joueurs voient la carte avant
@@ -86,6 +108,9 @@ function startNextRound(s: GameState): void {
   s._declined = [];
   s._planche_done = false;
   s._planche_tie = undefined;
+  s._callIndex = 0;
+  s.cuistotRoll = undefined;
+  for (const p of s.players) p.asleep = false; // l'endormissement ne dure qu'un tour
   enter(s, 'DECOUVERTE');
   // Le nouveau tour tire immediatement sa Carte Ile.
   drawIsland(s);
