@@ -50,9 +50,9 @@ Le Gouverneur est **toujours Noble** et **unique**. La victoire est vérifiée *
 
 ### 2.2 Pièces d'or (points de vie)
 
-- Les Pièces d'or **sont** les points de vie. Max **7** par joueur ; **Gouverneur max 10** *(à confirmer — voir §9)*.
+- Les Pièces d'or **sont** les points de vie. Max **7** par joueur ; **Gouverneur max 10**.
 - Gagner / perdre de l'or = ajuster la frise. **0 or ⇒ mort** (rejoint l'Équipage Maudit).
-- Au départ, chaque joueur place sa pièce sur la case la plus remplie de sa frise *(valeur initiale exacte à confirmer — voir §9)*.
+- Au départ, chaque joueur place sa pièce sur **la case la plus remplie de sa frise** ⇒ **or de départ = maximum** (7, ou 10 pour le Gouverneur).
 
 ### 2.3 Mise en place
 
@@ -134,7 +134,7 @@ Dès qu'une faction remplit sa condition : tour interrompu, révélation génér
 | **Le Gardien de l'Ancre** | À tout moment, encaisse une perte d'or à la place d'un autre joueur. |
 | **Le Croque-Mort** | Chaque fois qu'un joueur meurt à 0 or : +1 or. |
 | **Le Banquier** | Si un voisin (gauche/droite) gagne de l'or (hors Carte Île), peut gagner +1 or aussi, mais alors ne vote pas ce tour. |
-| **Le Maître de la Poudre** | Quand un joueur perd de l'or, peut dépenser de l'or pour lui en faire perdre autant de plus. |
+| **Le Maître de la Poudre** | Quand un joueur perd de l'or, peut dépenser de l'or pour lui en faire perdre autant de plus (**jusqu'à 3**). |
 | **Le Navigateur** | Juste après une Carte Île révélée : paie 1 or pour la remettre dessous et en tirer une nouvelle. |
 | **Le Capitaine** | Quand un joueur en tue un autre via une capacité : peut lui prendre 1 or, immédiatement. *(Art manquant — voir §9)* |
 
@@ -254,14 +254,36 @@ Couverts par l'engine et testés :
 
 ---
 
-## 9. Données à finaliser (n'empêchent pas de démarrer)
+## 9. Données de référence & points ouverts
 
-Ces points seront tranchés au début de l'implémentation (parse plus fin du `.pages`, export PDF du livret, ou confirmation de l'auteur). Aucun ne bloque la conception ni la mise en place de l'architecture/tests.
+Le livret a été lu intégralement (PDF `data/Règles du jeu.pdf`, 17 pages). Données chiffrées désormais figées :
 
-1. **Tableau de répartition des Factions** — nombre de Pirates / Nobles / Écume Sanglante pour chaque effectif **7 → 26** (en-têtes extraits, valeurs chiffrées non extraites).
-2. **Distribution des Personnages par effectif** — quels personnages actifs/passifs pour <12 et >12 (les listes 12 et <12 sont connues ; règle d'ajout des passifs au-delà de 12 à préciser).
-3. **Réconciliation roster ↔ images** — mapping 1:1 des personnages avec les fichiers `data/Cartes/Cartes Personnages/` ; **art manquant signalé : « Le Capitaine »** (présent dans les règles, absent des images). Idem **réconciliation des 33 `event N.png`** avec les noms de Cartes Île.
-4. **Valeurs d'or** — confirmer **max Gouverneur = 10**, **max autres = 7**, et la **valeur d'or de départ** de chaque joueur.
+### 9.1 Tableau de répartition des Factions (figé)
+
+Nombre de cartes Faction à distribuer selon l'effectif (hors MJ ; le Gouverneur est inclus dans les Nobles, toujours unique).
+
+| Joueurs | Pirates | Nobles | Écume | | Joueurs | Pirates | Nobles | Écume |
+|---:|---:|---:|---:|---|---:|---:|---:|---:|
+| 7 | 3 | 3 | 1 | | 17 | 6 | 6 | 5 |
+| 8 | 3 | 3 | 2 | | 18 | 6 | 7 | 5 |
+| 9 | 3 | 4 | 2 | | 19 | 6 | 7 | 6 |
+| 10 | 3 | 4 | 3 | | 20 | 7 | 7 | 6 |
+| 11 | 4 | 4 | 3 | | 21 | 7 | 8 | 6 |
+| 12 | 4 | 5 | 3 | | 22 | 7 | 8 | 7 |
+| 13 | 4 | 5 | 4 | | 23 | 8 | 8 | 7 |
+| 14 | 5 | 5 | 4 | | 24 | 8 | 9 | 7 |
+| 15 | 5 | 6 | 4 | | 25 | 8 | 9 | 8 |
+| 16 | 5 | 6 | 5 | | 26 | 9 | 9 | 8 |
+
+### 9.2 Valeurs d'or (figé)
+
+Max **7** par joueur, **10 pour le Gouverneur** ; **or de départ = maximum** (case la plus remplie de la frise).
+
+### 9.3 Points ouverts restants (décisions de design, non bloquants)
+
+1. **Algorithme de distribution des Personnages par effectif.** Le livret précise : à **12** joueurs = les **12 actifs** ; à **>12** = les 12 actifs + des **passifs** (jusqu'à 26 = 12 actifs + 14 passifs, ça tombe juste) ; à **<12** = « sélection équilibrée d'actifs » avec un exemple de **7** pour le minimum (Charmeur, Gouverneur, Flibustier, Médecin, Voleuse, Sirène, Singe). Le livret reste **volontairement souple** pour 8–11 et l'ordre d'ajout des passifs. ⇒ **À définir : une liste de priorité déterministe** (quels actifs ajouter pour 8→11, quels passifs ajouter pour 13→26) à valider avec l'auteur. Contrainte : le Gouverneur est **toujours** distribué.
+2. **Composition du deck de Cartes Île.** Le livret décrit **29 effets distincts** ; le dossier d'assets contient **33 images** (`event 1`…`event 33`). ⇒ **À réconcilier** : soit 4 cartes manquent dans le texte, soit le deck physique contient des **doublons** de cartes courantes (probable). Détermine le **nombre d'exemplaires de chaque carte** dans la pioche.
+3. **Art manquant : « Le Capitaine »** — fiche présente dans les règles, **aucune image** dans `data/Cartes/Cartes Personnages/` (à produire ou réutiliser un visuel).
 
 ### Mapping personnage → image (connu à ce jour)
 
