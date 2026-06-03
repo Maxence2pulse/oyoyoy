@@ -5,6 +5,7 @@ import { deriveWinner } from './victory.js';
 import { openVote, resolveVoteIfReady } from './voting.js';
 import { applyIslandEffect } from './island-effects.js';
 import { defaultIslandMods } from './gold.js';
+import { drainInterrupts } from './passives.js';
 import type { GameState, GameEvent, ActionRequest } from './types.js';
 import type { CharacterId } from '@oye/content';
 
@@ -21,6 +22,12 @@ export function advance(state: GameState): GameState {
   const MAX_ADVANCE_STEPS = 1000;
   for (let guard = 0; guard < MAX_ADVANCE_STEPS; guard++) {
     if (s.phase === 'TERMINE' || s.awaiting) return s;
+
+    // Resoudre les interruptions de passifs avant toute progression / victoire.
+    if (s.pendingInterrupts && s.pendingInterrupts.length > 0) {
+      drainInterrupts(s);
+      if (s.awaiting) return s;
+    }
 
     const winner = deriveWinner(s.players);
     if (winner) {
@@ -127,6 +134,7 @@ function startNextRound(s: GameState): void {
   s._plancheCount = 0;
   s._callIndex = 0;
   s.cuistotRoll = undefined;
+  s.pendingInterrupts = [];
   for (const p of s.players) {
     p.asleep = false;
     p.cannotVote = false;

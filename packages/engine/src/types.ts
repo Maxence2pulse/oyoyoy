@@ -5,6 +5,22 @@ export type { Faction, CharacterId } from '@oye/content';
 
 export type Phase = 'DECOUVERTE' | 'NAVIGATION' | 'NUIT' | 'PLANCHE' | 'TERMINE';
 
+/** Cause de mort d'un joueur (reutilise par les events et le hook onDeath). */
+export type DeathCause = 'PLANCHE' | 'ZERO_GOLD';
+
+/**
+ * Offre de capacite passive en attente de resolution (interruption).
+ * Empilee au site de mutation qui possede le contexte ; drainee par `advance`.
+ * `playerId` = le porteur du passif a qui l'offre est faite.
+ */
+export type PassiveOffer =
+  | { kind: 'PIRATE_VENGEUR'; playerId: string }
+  | { kind: 'ANGE_GARDIEN'; playerId: string; deadId: string }
+  | { kind: 'CAPITAINE'; playerId: string; killerId: string; victimId: string }
+  | { kind: 'MAITRE_POUDRE'; playerId: string; victimId: string }
+  | { kind: 'GARDIEN_ANCRE'; playerId: string; victimId: string; amount: number; preGold: number; lethal: boolean }
+  | { kind: 'BANQUIER'; playerId: string; neighborId: string };
+
 export interface IslandMods {
   /** Bonus additif applique a chaque GAIN d'or ce tour (Corne d'abondance). */
   goldGainBonus: number;
@@ -101,6 +117,8 @@ export interface GameState {
   islandMods?: IslandMods;
   /** Nombre de Planches deja resolues ce tour (Le Kraken est affame en enchaine 2). Reset chaque tour. */
   _plancheCount?: number;
+  /** File FIFO des offres de capacites passives a resoudre (interruptions). Reset chaque tour. */
+  pendingInterrupts?: PassiveOffer[];
 }
 
 export interface VoteState {
@@ -117,7 +135,8 @@ export type ActionRequest =
   | { type: 'ABILITY'; playerId: string; character: CharacterId; controller?: string }  // controller: si la Sorciere agit a la place de playerId
   | { type: 'VOTE_DECLARE'; playerId: string }
   | { type: 'VOTE_TARGET'; playerId: string }
-  | { type: 'GOUVERNEUR_TIEBREAK'; playerId: string };
+  | { type: 'GOUVERNEUR_TIEBREAK'; playerId: string }
+  | { type: 'PASSIVE'; playerId: string; offer: PassiveOffer };
 
 /** Une action soumise par un joueur. */
 export type Action =
@@ -138,14 +157,22 @@ export type Action =
   // Vote (Plan 1)
   | { type: 'VOTE_DECLARE'; playerId: string; willVote: boolean }
   | { type: 'VOTE_TARGET'; playerId: string; targetId: string }
-  | { type: 'GOUVERNEUR_TIEBREAK'; playerId: string; targetId: string };
+  | { type: 'GOUVERNEUR_TIEBREAK'; playerId: string; targetId: string }
+  // Passifs reactifs (Plan 3b)
+  | { type: 'PASSIVE_SKIP'; playerId: string }
+  | { type: 'PIRATE_VENGEUR_STRIKE'; playerId: string; targetId: string }
+  | { type: 'ANGE_GARDIEN_REVIVE'; playerId: string; deadId: string }
+  | { type: 'CAPITAINE_TAKE'; playerId: string; killerId: string }
+  | { type: 'MAITRE_POUDRE_SPEND'; playerId: string; victimId: string; amount: number }
+  | { type: 'GARDIEN_ANCRE_ABSORB'; playerId: string; victimId: string }
+  | { type: 'BANQUIER_GAIN'; playerId: string };
 
 export type GameEvent =
   | { type: 'GAME_CREATED'; round: number }
   | { type: 'PHASE_ENTERED'; phase: Phase; round: number }
   | { type: 'ISLAND_DRAWN'; islandId: string }
   | { type: 'GOLD_CHANGED'; playerId: string; delta: number; gold: number }
-  | { type: 'PLAYER_DIED'; playerId: string; cause: 'PLANCHE' | 'ZERO_GOLD' }
+  | { type: 'PLAYER_DIED'; playerId: string; cause: DeathCause }
   | { type: 'GAME_OVER'; winner: Faction }
   // Capacites (Plan 2)
   | { type: 'ABILITY_SKIPPED'; playerId: string; character: CharacterId }
@@ -166,7 +193,11 @@ export type GameEvent =
   | { type: 'GOLD_SWAPPED'; playerA: string; playerB: string }
   | { type: 'SACRIFICED'; targetId: string }
   /** Revelation privee : seul `playerId` voit la Carte Personnage de `aboutId`. */
-  | { type: 'PERSONA_PEEKED'; playerId: string; aboutId: string; character: CharacterId };
+  | { type: 'PERSONA_PEEKED'; playerId: string; aboutId: string; character: CharacterId }
+  // Passifs (Plan 3b)
+  | { type: 'PASSIVE_TRIGGERED'; passive: CharacterId; playerId: string }
+  | { type: 'PASSIVE_SKIPPED'; passive: CharacterId; playerId: string }
+  | { type: 'PLAYER_REVIVED'; playerId: string; byPlayerId: string; gold: number };
 
 export interface ApplyResult {
   state: GameState;

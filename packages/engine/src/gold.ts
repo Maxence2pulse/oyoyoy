@@ -1,5 +1,6 @@
 // packages/engine/src/gold.ts
 import type { PlayerState, GameEvent, GameState, IslandMods } from './types.js';
+import { onDeath, enqueueNeighborGainOffer } from './passives.js';
 
 export function defaultIslandMods(): IslandMods {
   return {
@@ -29,7 +30,12 @@ export function changeGold(s: GameState, player: PlayerState, rawDelta: number, 
       delta = rawDelta - m.extraLossPerLoss;
     }
   }
-  applyGoldDelta(player, delta, events);
+  const before = player.gold;
+  applyGoldDelta(s, player, delta, events);
+  // Hook Banquier : un voisin a gagne de l'or (hors application d'effet d'Ile).
+  if (kind === 'GAIN' && player.gold > before) {
+    enqueueNeighborGainOffer(s, player.id);
+  }
 }
 
 /**
@@ -37,7 +43,7 @@ export function changeGold(s: GameState, player: PlayerState, rawDelta: number, 
  * Pousse un GOLD_CHANGED si la valeur change reellement, et un PLAYER_DIED si l'or atteint 0.
  * No-op sur un joueur deja mort.
  */
-export function applyGoldDelta(player: PlayerState, delta: number, events: GameEvent[]): void {
+export function applyGoldDelta(s: GameState, player: PlayerState, delta: number, events: GameEvent[]): void {
   if (!player.alive) return;
   const before = player.gold;
   const after = Math.max(0, Math.min(player.maxGold, before + delta));
@@ -48,5 +54,6 @@ export function applyGoldDelta(player: PlayerState, delta: number, events: GameE
   if (after === 0) {
     player.alive = false;
     events.push({ type: 'PLAYER_DIED', playerId: player.id, cause: 'ZERO_GOLD' });
+    onDeath(s, player.id, 'ZERO_GOLD', events);
   }
 }

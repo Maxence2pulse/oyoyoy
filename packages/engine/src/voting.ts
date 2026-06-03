@@ -1,6 +1,7 @@
 // packages/engine/src/voting.ts
 import { createRng, roundSeed, TIEBREAK_SALT } from './rng.js';
 import { applyGoldDelta } from './gold.js';
+import { onDeath } from './passives.js';
 import type { GameState, GameEvent, PlayerState } from './types.js';
 
 /** Joueurs sollicites pour voter : vivants, hors Gouverneur, dans l'ordre de table. */
@@ -69,7 +70,7 @@ function resolveForcedVote(s: GameState, voter: PlayerState): void {
   // Cible toujours valide ? (peut etre morte entre-temps) sinon : decline.
   if (voter.gold > vote.cost && isVotableTarget(s, voter.id, target)) {
     const events: GameEvent[] = [];
-    applyGoldDelta(voter, -vote.cost, events);
+    applyGoldDelta(s, voter, -vote.cost, events);
     s.log.push(...events);
     vote.voters.push(voter.id);
     vote.ballots[voter.id] = target;
@@ -93,7 +94,7 @@ export function declareVote(s: GameState, playerId: string, willVote: boolean): 
     }
     // Paiement du vote via le chemin canonique (emet GOLD_CHANGED proprement).
     // Gold > cost est garanti ci-dessus, donc applyGoldDelta ne declenchera jamais la mort.
-    applyGoldDelta(player, -vote.cost, events);
+    applyGoldDelta(s, player, -vote.cost, events);
     vote.voters.push(playerId);
     s.awaiting = { type: 'VOTE_TARGET', playerId };
   } else {
@@ -207,5 +208,7 @@ function eliminate(s: GameState, targetId: string): GameEvent[] {
   const target = s.players.find((p) => p.id === targetId)!;
   target.alive = false;
   target.gold = 0;
-  return [{ type: 'PLAYER_DIED', playerId: targetId, cause: 'PLANCHE' }];
+  const events: GameEvent[] = [{ type: 'PLAYER_DIED', playerId: targetId, cause: 'PLANCHE' }];
+  onDeath(s, targetId, 'PLANCHE', events);
+  return events;
 }

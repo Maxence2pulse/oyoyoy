@@ -1,6 +1,7 @@
 // packages/engine/src/actions.ts
 import { declareVote, castVote, governorTiebreak, isVotableTarget } from './voting.js';
 import { applyAbility, isAbilityAction, enumerateAbilityActions } from './abilities.js';
+import { applyPassive, isPassiveAction, enumeratePassiveActions } from './passives.js';
 import { advance } from './phases.js';
 import type { Action, ApplyResult, GameEvent, GameState } from './types.js';
 
@@ -12,7 +13,9 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
   const s = structuredClone(state);
   const events: GameEvent[] = [];
 
-  if (isAbilityAction(action)) {
+  if (isPassiveAction(action)) {
+    events.push(...applyPassive(s, action));
+  } else if (isAbilityAction(action)) {
     events.push(...applyAbility(s, action));
   } else {
     switch (action.type) {
@@ -38,6 +41,7 @@ export function enumerateLegalActions(state: GameState, playerId: string): Actio
   const a = state.awaiting;
   if (!a || a.playerId !== playerId) return [];
   if (a.type === 'ABILITY') return enumerateAbilityActions(state);
+  if (a.type === 'PASSIVE') return enumeratePassiveActions(state);
 
   switch (a.type) {
     case 'VOTE_DECLARE': {

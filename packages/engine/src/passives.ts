@@ -1,0 +1,109 @@
+// packages/engine/src/passives.ts
+import type { Action, GameState, GameEvent, PassiveOffer, DeathCause, PlayerState } from './types.js';
+import type { CharacterId } from '@oye/content';
+
+const PASSIVE_ACTION_TYPES = new Set<Action['type']>([
+  'PASSIVE_SKIP', 'PIRATE_VENGEUR_STRIKE', 'ANGE_GARDIEN_REVIVE',
+  'CAPITAINE_TAKE', 'MAITRE_POUDRE_SPEND', 'GARDIEN_ANCRE_ABSORB', 'BANQUIER_GAIN',
+]);
+
+export function isPassiveAction(action: Action): boolean {
+  return PASSIVE_ACTION_TYPES.has(action.type);
+}
+
+const livingHolder = (s: GameState, id: string): PlayerState | undefined =>
+  s.players.find((p) => p.alive && p.id === id);
+
+/**
+ * Crochet appele a chaque mort (par 0 or ou Planche), au site de mutation.
+ * Empile les offres passives declenchees par la mort et applique les effets
+ * deterministes (Croque-Mort). Les passifs concrets sont branches aux taches 2+.
+ */
+export function onDeath(s: GameState, deadId: string, cause: DeathCause, events: GameEvent[]): void {
+  // (Branche par les taches suivantes : Croque-Mort, Pirate Vengeur, Ange Gardien.)
+  void deadId; void cause; void events; void s;
+}
+
+/** Empile l'offre Banquier si un voisin du Banquier a gagne de l'or (branche tache 8). */
+export function enqueueNeighborGainOffer(s: GameState, gainerId: string): void {
+  void s; void gainerId;
+}
+
+/**
+ * Revalide une offre contre l'etat courant : la cascade a pu l'invalider
+ * (porteur mort, victime ressuscitee, etc.). Renvoie false => l'offre est jetee.
+ * Chaque tache concrete enrichit ce switch.
+ */
+export function offerValid(s: GameState, offer: PassiveOffer): boolean {
+  switch (offer.kind) {
+    // Branche par les taches concretes. Par defaut : le porteur doit etre defini.
+    default:
+      return s.players.some((p) => p.id === offer.playerId);
+  }
+}
+
+/** id -> CharacterId du passif (pour les events). */
+function passiveCharacter(offer: PassiveOffer): CharacterId {
+  switch (offer.kind) {
+    case 'PIRATE_VENGEUR': return 'pirate_vengeur';
+    case 'ANGE_GARDIEN': return 'ange_gardien';
+    case 'CAPITAINE': return 'capitaine';
+    case 'MAITRE_POUDRE': return 'maitre_poudre';
+    case 'GARDIEN_ANCRE': return 'gardien_ancre';
+    case 'BANQUIER': return 'banquier';
+  }
+}
+
+/**
+ * Draine la file d'interruptions : jette les offres invalides, et pose
+ * awaiting = PASSIVE sur la premiere offre valide. Appelee par `advance`.
+ * Ne consomme PAS l'offre (c'est applyPassive qui la depile).
+ */
+export function drainInterrupts(s: GameState): void {
+  const q = s.pendingInterrupts;
+  if (!q) return;
+  while (q.length > 0) {
+    const offer = q[0]!;
+    if (!offerValid(s, offer)) { q.shift(); continue; }
+    s.awaiting = { type: 'PASSIVE', playerId: offer.playerId, offer };
+    return;
+  }
+}
+
+/**
+ * Applique une action passive : valide qu'une offre PASSIVE est attendue de ce
+ * joueur, depile l'offre en tete, applique l'effet (ou SKIP), pousse les events.
+ * NE draine PAS (c'est `advance` qui re-draine apres).
+ */
+export function applyPassive(s: GameState, action: Action): GameEvent[] {
+  const req = s.awaiting;
+  if (!req || req.type !== 'PASSIVE') throw new Error('Aucune capacite passive attendue');
+  if (action.playerId !== req.playerId) throw new Error(`Action passive inattendue de ${action.playerId}`);
+  const offer = req.offer;
+  const events: GameEvent[] = [];
+  s.awaiting = null;
+  s.pendingInterrupts?.shift(); // retire l'offre en tete (celle qu'on a proposee)
+
+  if (action.type === 'PASSIVE_SKIP') {
+    events.push({ type: 'PASSIVE_SKIPPED', passive: passiveCharacter(offer), playerId: offer.playerId });
+    return events;
+  }
+
+  // Dispatch concret ajoute par les taches 2+.
+  switch (action.type) {
+    default:
+      throw new Error(`Action passive non geree: ${action.type}`);
+  }
+}
+
+/** Enumere les actions legales pour l'offre PASSIVE courante (toujours SKIP + options). */
+export function enumeratePassiveActions(s: GameState): Action[] {
+  const req = s.awaiting;
+  if (!req || req.type !== 'PASSIVE') return [];
+  const me = req.playerId;
+  const actions: Action[] = [{ type: 'PASSIVE_SKIP', playerId: me }];
+  // Options concretes ajoutees par les taches 2+ selon req.offer.kind.
+  return actions;
+}
+
+export { livingHolder };
