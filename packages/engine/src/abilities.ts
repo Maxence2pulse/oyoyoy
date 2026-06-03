@@ -111,6 +111,15 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       s.cuistotRoll = undefined;
       break;
     }
+    case 'CACHE_SANG_PROTECT': {
+      const target = requireAliveTarget(s, action.targetId);
+      if (target.id === action.playerId) throw new Error('Le Cache-Sang ne se protege pas lui-meme');
+      if (lastTargetOf(s, 'cache_sang') === target.id) throw new Error('Pas deux fois de suite la meme cible (Cache-Sang)');
+      target.protectedBy = action.playerId;
+      setLastTarget(s, 'cache_sang', target.id);
+      events.push({ type: 'PROTECTED', targetId: target.id, byPlayerId: action.playerId });
+      break;
+    }
   }
 
   finishAbilityCall(s);
@@ -183,6 +192,12 @@ export function enumerateAbilityActions(s: GameState): Action[] {
         if (t.character === 'gouverneur') continue;
         if (lastTargetOf(s, 'singe') === t.id) continue;
         actions.push({ type: 'SINGE_SWAP', playerId: me, character: 'singe', targetId: t.id });
+      }
+      break;
+    case 'cache_sang':
+      for (const t of aliveOthers) {
+        if (lastTargetOf(s, 'cache_sang') === t.id) continue;
+        actions.push({ type: 'CACHE_SANG_PROTECT', playerId: me, character: 'cache_sang', targetId: t.id });
       }
       break;
   }
