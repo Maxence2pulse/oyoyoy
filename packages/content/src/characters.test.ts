@@ -5,7 +5,9 @@ import {
   DAY_CALL_ORDER,
   NIGHT_CALL_ORDER,
   OFFENSIVE_IDS,
+  PASSIVE_PRIORITY,
   charactersFor,
+  getCharacter,
 } from './characters.js';
 
 describe('characters', () => {
@@ -66,5 +68,23 @@ describe('characters', () => {
     for (let n = 7; n <= 26; n++) {
       expect(charactersFor(n)).toContain('gouverneur');
     }
+  });
+
+  it('getCharacter retourne la def pour un id valide', () => {
+    expect(getCharacter('gouverneur').name).toBe('Le Gouverneur');
+  });
+
+  it('getCharacter leve pour un id inconnu', () => {
+    expect(() => getCharacter('fantome' as never)).toThrow();
+  });
+
+  it('charactersFor rejette un effectif hors bornes', () => {
+    expect(() => charactersFor(6)).toThrow();
+    expect(() => charactersFor(27)).toThrow();
+  });
+
+  it('PASSIVE_PRIORITY contient exactement les 14 passifs', () => {
+    const passiveIds = CHARACTERS.filter((c) => c.kind === 'PASSIVE').map((c) => c.id);
+    expect([...PASSIVE_PRIORITY].sort()).toEqual([...passiveIds].sort());
   });
 });

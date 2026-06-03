@@ -25,11 +25,6 @@ export const NIGHT_CALL_ORDER: CharacterId[] = [
   'voleuse', 'oracle', 'sorciere', 'sirene', 'cache_sang', 'singe',
 ];
 
-/** Personnages offensifs concernes par l'Heritage Maudit. */
-export const OFFENSIVE_IDS: ReadonlySet<CharacterId> = new Set<CharacterId>([
-  'flibustier', 'canonniere', 'voleuse',
-]);
-
 export const CHARACTERS: CharacterDef[] = [
   // Actifs Jour
   { id: 'charmeur', name: 'Le Charmeur des Typhons', kind: 'DAY', offensive: false },
@@ -62,6 +57,11 @@ export const CHARACTERS: CharacterDef[] = [
   { id: 'capitaine', name: 'Le Capitaine', kind: 'PASSIVE', offensive: false },
 ];
 
+/** Personnages offensifs concernes par l'Heritage Maudit. */
+export const OFFENSIVE_IDS: ReadonlySet<CharacterId> = new Set<CharacterId>(
+  CHARACTERS.filter((c) => c.offensive).map((c) => c.id),
+);
+
 /**
  * Priorite de distribution des actifs pour les effectifs < 12.
  * Les 7 premiers = set minimal du livret ; les 5 suivants completent jusqu'a 12.
@@ -76,7 +76,7 @@ const ACTIVE_PRIORITY: CharacterId[] = [
  * Ordre d'ajout des passifs pour les effectifs > 12.
  * (Decision de design — a valider avec l'auteur.)
  */
-const PASSIVE_PRIORITY: CharacterId[] = [
+export const PASSIVE_PRIORITY: CharacterId[] = [
   'cartographe', 'pirate_vengeur', 'ange_gardien', 'amiral', 'mendiante',
   'croque_mort', 'banquier', 'gardien_ancre', 'demoiselle', 'marchand',
   'moine', 'navigateur', 'maitre_poudre', 'capitaine',
