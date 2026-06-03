@@ -1,0 +1,46 @@
+// packages/engine/src/board.ts
+import type { CharacterId } from '@oye/content';
+import type { GameState } from './types.js';
+
+/** Voisins immediats [gauche, droite] dans l'ordre de table circulaire (tous joueurs, vivants ou non). */
+export function neighbors(s: GameState, playerId: string): [string, string] {
+  const n = s.players.length;
+  const i = s.players.findIndex((p) => p.id === playerId);
+  if (i < 0) throw new Error(`Joueur inconnu: ${playerId}`);
+  const left = s.players[(i - 1 + n) % n]!;
+  const right = s.players[(i + 1) % n]!;
+  return [left.id, right.id];
+}
+
+/**
+ * Tous les trios de 3 sieges contigus (circulaires) composes de joueurs VIVANTS
+ * et n'incluant pas `excludeId`. Utilise par la Canonniere.
+ */
+export function contiguousTriosExcluding(s: GameState, excludeId: string): string[][] {
+  const n = s.players.length;
+  const trios: string[][] = [];
+  for (let start = 0; start < n; start++) {
+    const trio = [s.players[start]!, s.players[(start + 1) % n]!, s.players[(start + 2) % n]!];
+    if (trio.some((p) => p.id === excludeId)) continue;
+    if (trio.some((p) => !p.alive)) continue;
+    if (new Set(trio.map((p) => p.id)).size !== 3) continue; // tables < 3 vivants
+    trios.push(trio.map((p) => p.id));
+  }
+  // Dedupliquer (petites tables)
+  const seen = new Set<string>();
+  return trios.filter((t) => {
+    const key = t.join(',');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function lastTargetOf(s: GameState, character: CharacterId): string | undefined {
+  return s.lastTargets?.[character];
+}
+
+export function setLastTarget(s: GameState, character: CharacterId, targetId: string): void {
+  s.lastTargets ??= {};
+  s.lastTargets[character] = targetId;
+}
