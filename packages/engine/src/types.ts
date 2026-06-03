@@ -41,6 +41,11 @@ export interface GameState {
   rngSeed: number;
   /** Journal d'evenements produits (pour l'UI et les tests). */
   log: GameEvent[];
+  /** Marqueurs internes de resolution de la Phase Planche (non exposes au client). */
+  _planche_done?: boolean;
+  _planche_tie?: string[] | undefined;
+  /** ids des joueurs ayant decline le vote ce tour (interne). */
+  _declined?: string[];
 }
 
 export interface VoteState {
