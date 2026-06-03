@@ -65,6 +65,21 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       }
       break;
     }
+    case 'VOLEUSE_STEAL': {
+      const victim = requireAliveTarget(s, action.fromId);
+      if (victim.id === action.playerId) throw new Error('La Voleuse ne se vole pas elle-meme');
+      const stolen = Math.min(2, victim.gold);
+      const entries = Object.entries(action.allocations);
+      const total = entries.reduce((sum, [, n]) => sum + n, 0);
+      if (entries.some(([, n]) => n < 0 || !Number.isInteger(n))) throw new Error('Redistribution invalide');
+      if (total !== stolen) throw new Error(`La redistribution (${total}) doit egaler le montant vole (${stolen})`);
+      applyGoldDelta(victim, -stolen, events);
+      for (const [pid, n] of entries) {
+        if (n === 0) continue;
+        applyGoldDelta(requireAliveTarget(s, pid), +n, events);
+      }
+      break;
+    }
     case 'CUISTOT_DISTRIBUTE': {
       const roll = s.cuistotRoll ?? 0;
       const entries = Object.entries(action.allocations);
@@ -135,6 +150,14 @@ export function enumerateAbilityActions(s: GameState): Action[] {
     case 'cuistot': {
       const roll = s.cuistotRoll ?? 0;
       actions.push({ type: 'CUISTOT_DISTRIBUTE', playerId: me, character: 'cuistot', allocations: { [me]: roll } });
+      break;
+    }
+    case 'voleuse': {
+      const victim = aliveOthers[0];
+      if (victim) {
+        const stolen = Math.min(2, victim.gold);
+        actions.push({ type: 'VOLEUSE_STEAL', playerId: me, character: 'voleuse', fromId: victim.id, allocations: stolen > 0 ? { [me]: stolen } : {} });
+      }
       break;
     }
   }
