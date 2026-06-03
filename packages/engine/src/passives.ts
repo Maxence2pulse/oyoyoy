@@ -2,6 +2,7 @@
 import type { Action, GameState, GameEvent, PassiveOffer, DeathCause, PlayerState } from './types.js';
 import type { CharacterId } from '@oye/content';
 import { changeGold } from './gold.js';
+import { neighbors } from './board.js';
 
 const PASSIVE_ACTION_TYPES = new Set<Action['type']>([
   'PASSIVE_SKIP', 'PIRATE_VENGEUR_STRIKE', 'ANGE_GARDIEN_REVIVE',
@@ -43,9 +44,22 @@ export function onDeath(s: GameState, deadId: string, cause: DeathCause, events:
   }
 }
 
-/** Empile l'offre Banquier si un voisin du Banquier a gagne de l'or (branche tache 8). */
+/**
+ * Empile l'offre Banquier si un voisin immediat (gauche/droite) du Banquier a
+ * gagne de l'or HORS Carte Ile. Chaque Banquier vivant voisin du gagnant (≠ lui)
+ * et n'ayant pas deja opte ce tour (`cannotVote`) recoit une offre ; on evite les
+ * doublons d'offre deja en file pour le meme Banquier.
+ */
 export function enqueueNeighborGainOffer(s: GameState, gainerId: string): void {
-  void s; void gainerId;
+  if (s._applyingIsland) return; // gains issus d'un effet d'Ile exclus
+  const [left, right] = neighbors(s, gainerId);
+  s.pendingInterrupts ??= [];
+  for (const b of s.players.filter((p) => p.alive && p.character === 'banquier' && p.id !== gainerId && !p.cannotVote)) {
+    if (b.id !== left && b.id !== right) continue;
+    // eviter les doublons d'offre deja en file pour ce Banquier
+    if (s.pendingInterrupts.some((o) => o.kind === 'BANQUIER' && o.playerId === b.id)) continue;
+    s.pendingInterrupts.push({ kind: 'BANQUIER', playerId: b.id, neighborId: gainerId });
+  }
 }
 
 /**
@@ -113,9 +127,14 @@ export function offerValid(s: GameState, offer: PassiveOffer): boolean {
       // Tient tant que le Gardien est vivant (il peut absorber meme une perte non mortelle).
       return !!ga && ga.alive;
     }
-    // Branche par les taches concretes. Par defaut : le porteur doit etre defini.
+    case 'BANQUIER': {
+      const b = s.players.find((p) => p.id === offer.playerId);
+      // Tient si le Banquier vit et n'a pas deja opte (vote encore disponible) ce tour.
+      return !!b && b.alive && !b.cannotVote;
+    }
+    // Tous les kinds sont traites : ce defaut n'est jamais atteint (exhaustivite).
     default:
-      return s.players.some((p) => p.id === offer.playerId);
+      return false;
   }
 }
 
@@ -232,6 +251,13 @@ export function applyPassive(s: GameState, action: Action): GameEvent[] {
       changeGold(s, ga, -o.amount, events, 'LOSS'); // le Gardien encaisse (peut le tuer -> cascade)
       return events;
     }
+    case 'BANQUIER_GAIN': {
+      const b = s.players.find((p) => p.id === offer.playerId)!;
+      b.cannotVote = true;                 // poser AVANT le gain (evite l'auto-re-declenchement via le hook)
+      changeGold(s, b, +1, events, 'GAIN');
+      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'banquier', playerId: b.id });
+      return events;
+    }
     default:
       throw new Error(`Action passive non geree: ${action.type}`);
   }
@@ -264,6 +290,9 @@ export function enumeratePassiveActions(s: GameState): Action[] {
   }
   if (offer.kind === 'GARDIEN_ANCRE') {
     actions.push({ type: 'GARDIEN_ANCRE_ABSORB', playerId: me, victimId: offer.victimId });
+  }
+  if (offer.kind === 'BANQUIER') {
+    actions.push({ type: 'BANQUIER_GAIN', playerId: me });
   }
   // Options concretes ajoutees par les taches suivantes selon offer.kind.
   return actions;

@@ -104,7 +104,8 @@ export const ISLAND_EFFECTS: Record<string, IslandEffect> = {
 export function applyIslandEffect(s: GameState, islandId: string, events: GameEvent[]): void {
   const effect = ISLAND_EFFECTS[islandId];
   if (effect) {
-    effect(s, events);
+    s._applyingIsland = true;
+    try { effect(s, events); } finally { s._applyingIsland = false; }
     events.push({ type: 'ISLAND_EFFECT_APPLIED', islandId });
   }
 }

@@ -119,6 +119,8 @@ export interface GameState {
   _plancheCount?: number;
   /** File FIFO des offres de capacites passives a resoudre (interruptions). Reset chaque tour. */
   pendingInterrupts?: PassiveOffer[];
+  /** Vrai pendant l'application d'un effet de Carte Ile (gele le hook Banquier). */
+  _applyingIsland?: boolean;
 }
 
 export interface VoteState {
