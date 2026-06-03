@@ -4,60 +4,87 @@ import { createGame, advance, applyAction, enumerateLegalActions } from './index
 import type { GameState } from './index.js';
 
 /**
- * Partie scriptee : a chaque vote, on cible systematiquement le joueur vivant
- * de plus petit index (hors Gouverneur). La partie doit se terminer par une victoire.
+ * Perimetre Plan 1 (fondations) : AUCUNE capacite de personnage n'est encore
+ * implementee. Les seules causes de mort sont la Planche et la perte d'or.
+ * Le Gouverneur est Immunise a la Planche (livret) ET ne perd jamais d'or (pas
+ * de capacite offensive au Plan 1) : il est donc IMMORTEL au Plan 1.
+ *
+ * Consequence sur les conditions de victoire au Plan 1 :
+ *  - Pirates (gagnent si le Gouverneur meurt) : IMPOSSIBLE (le tuer arrive aux Plans 2-3).
+ *  - Ecume (derniers survivants) : IMPOSSIBLE (le Gouverneur survit toujours).
+ *  - Nobles (tous les Pirates ET toute l'Ecume elimines) : ATTEIGNABLE via la Planche.
+ *
+ * => SEULE la victoire des Nobles est atteignable au Plan 1.
+ *
+ * Ces tests ont un acces complet a l'etat : ils ont le droit de "regarder" les
+ * factions pour piloter le scenario (un humain ne le pourrait pas, mais un test si).
+ * Strategie : a chaque vote, tous les votants eligibles ciblent un meme ennemi des
+ * Nobles vivant (premier dans l'ordre de table), pour le rendre majoritaire et
+ * l'eliminer. Quand Pirates et Ecume ont disparu, deriveWinner renvoie NOBLE.
  */
-describe('partie golden de bout en bout', () => {
-  it('atteint une victoire en un nombre fini de tours', () => {
+
+/** Premier joueur vivant de faction PIRATE ou ECUME (cible legitime pour faire gagner les Nobles). */
+function aliveEnemyOfNobles(s: GameState): string | undefined {
+  return s.players.find((p) => p.alive && (p.faction === 'PIRATE' || p.faction === 'ECUME'))?.id;
+}
+
+/** Pilote l'etat vers une victoire Nobles en ciblant systematiquement un ennemi des Nobles. */
+function driveTowardNobleVictory(s: GameState, onStep?: (s: GameState) => void): GameState {
+  let guard = 0;
+  while (s.phase !== 'TERMINE' && guard++ < 5000) {
+    if (!s.awaiting) {
+      s = advance(s);
+      onStep?.(s);
+      continue;
+    }
+    const a = s.awaiting;
+    const target = aliveEnemyOfNobles(s);
+    if (a.type === 'VOTE_DECLARE') {
+      // On vote tant qu'un ennemi des Nobles existe encore.
+      s = applyAction(s, { type: 'VOTE_DECLARE', playerId: a.playerId, willVote: target !== undefined }).state;
+    } else if (a.type === 'VOTE_TARGET') {
+      const legal = enumerateLegalActions(s, a.playerId);
+      const wanted = legal.find((x) => x.type === 'VOTE_TARGET' && x.targetId === target);
+      s = applyAction(s, wanted ?? legal[0]!).state;
+    } else if (a.type === 'GOUVERNEUR_TIEBREAK') {
+      const legal = enumerateLegalActions(s, a.playerId);
+      const wanted = legal.find((x) => x.type === 'GOUVERNEUR_TIEBREAK' && x.targetId === target);
+      s = applyAction(s, wanted ?? legal[0]!).state;
+    }
+    onStep?.(s);
+  }
+  return s;
+}
+
+describe('partie golden — Plan 1 : seule la victoire des Nobles est atteignable', () => {
+  it('en eliminant tous les Pirates et l Ecume, les Nobles gagnent', () => {
     let s: GameState = createGame({
       seed: 2026,
       players: Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, name: `J${i}` })),
     });
     s = advance(s);
 
-    let guard = 0;
-    while (s.phase !== 'TERMINE' && guard++ < 5000) {
-      if (!s.awaiting) {
-        s = advance(s);
-        continue;
-      }
-      const a = s.awaiting;
-      const legal = enumerateLegalActions(s, a.playerId);
-      // Strategie deterministe : tout le monde vote, contre la 1ere cible legale.
-      let choice = legal[0]!;
-      if (a.type === 'VOTE_DECLARE') {
-        choice = { type: 'VOTE_DECLARE', playerId: a.playerId, willVote: true };
-      } else if (a.type === 'VOTE_TARGET' || a.type === 'GOUVERNEUR_TIEBREAK') {
-        choice = legal[0]!;
-      }
-      s = applyAction(s, choice).state;
-    }
+    s = driveTowardNobleVictory(s);
 
     expect(s.phase).toBe('TERMINE');
-    expect(s.winner).not.toBeNull();
-    expect(['PIRATE', 'NOBLE', 'ECUME']).toContain(s.winner);
+    expect(s.winner).toBe('NOBLE');
   });
 
-  it('ne laisse jamais l or hors de [0, maxGold]', () => {
+  it('ne laisse jamais l or hors de [0, maxGold] et termine sur une victoire Nobles', () => {
     let s: GameState = createGame({
       seed: 7,
       players: Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, name: `J${i}` })),
     });
     s = advance(s);
-    let guard = 0;
-    while (s.phase !== 'TERMINE' && guard++ < 5000) {
-      if (!s.awaiting) { s = advance(s); continue; }
-      const a = s.awaiting;
-      const legal = enumerateLegalActions(s, a.playerId);
-      const choice = a.type === 'VOTE_DECLARE'
-        ? { type: 'VOTE_DECLARE' as const, playerId: a.playerId, willVote: true }
-        : legal[0]!;
-      s = applyAction(s, choice).state;
-      for (const p of s.players) {
+
+    s = driveTowardNobleVictory(s, (st) => {
+      for (const p of st.players) {
         expect(p.gold).toBeGreaterThanOrEqual(0);
         expect(p.gold).toBeLessThanOrEqual(p.maxGold);
       }
-    }
+    });
+
     expect(s.phase).toBe('TERMINE');
+    expect(s.winner).toBe('NOBLE');
   });
 });
