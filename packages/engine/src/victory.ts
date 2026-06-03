@@ -4,8 +4,9 @@ import type { PlayerState } from './types.js';
 
 /**
  * Determine le vainqueur selon les conditions du livret, ou null si la partie continue.
- * Ordre d'evaluation : Nobles (elimination totale adverse), puis Pirates (Gouverneur mort + 1 Pirate vivant),
- * puis Ecume (derniers survivants).
+ * Ordre d'evaluation : Nobles (elimination totale adverse), puis Ecume (derniers survivants),
+ * puis Pirates (Gouverneur mort + 1 Pirate vivant).
+ * Les conditions etant mutuellement exclusives, l'ordre n'affecte pas le resultat.
  */
 export function deriveWinner(players: PlayerState[]): Faction | null {
   const alive = players.filter((p) => p.alive);

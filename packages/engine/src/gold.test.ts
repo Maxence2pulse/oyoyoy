@@ -45,4 +45,13 @@ describe('applyGoldDelta', () => {
     applyGoldDelta(p, 0, events);
     expect(events).toHaveLength(0);
   });
+
+  it('descend a 0 par un gros retrait : clamp + event + mort', () => {
+    const p = P({ gold: 5 });
+    const events: GameEvent[] = [];
+    applyGoldDelta(p, -10, events);
+    expect(p.gold).toBe(0);
+    expect(events).toContainEqual({ type: 'GOLD_CHANGED', playerId: 'a', delta: -5, gold: 0 });
+    expect(events).toContainEqual({ type: 'PLAYER_DIED', playerId: 'a', cause: 'ZERO_GOLD' });
+  });
 });

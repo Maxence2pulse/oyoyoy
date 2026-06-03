@@ -37,7 +37,7 @@ export interface GameState {
   vote: VoteState | null;
   /** Vainqueur si la partie est terminee. */
   winner: Faction | null;
-  /** Graine RNG courante (avance a chaque consommation pour la reproductibilite). */
+  /** Graine RNG de base de la partie. Le hasard de chaque tour est derive de maniere deterministe (ex. seed + round). */
   rngSeed: number;
   /** Journal d'evenements produits (pour l'UI et les tests). */
   log: GameEvent[];
