@@ -65,6 +65,17 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       }
       break;
     }
+    case 'SINGE_SWAP': {
+      const target = requireAliveTarget(s, action.targetId);
+      if (target.id === action.playerId) throw new Error('Le Singe ne s echange pas avec lui-meme');
+      if (target.character === 'gouverneur') throw new Error('Le Singe ne peut pas echanger avec le Gouverneur');
+      if (lastTargetOf(s, 'singe') === target.id) throw new Error('Pas deux nuits de suite le meme joueur (Singe)');
+      const me = s.players.find((p) => p.id === action.playerId)!;
+      const tmp = me.character; me.character = target.character; target.character = tmp;
+      setLastTarget(s, 'singe', target.id);
+      events.push({ type: 'PERSONA_SWAPPED', playerA: me.id, playerB: target.id });
+      break;
+    }
     case 'ORACLE_INSPECT': {
       const target = requireAliveTarget(s, action.targetId);
       if (target.id === action.playerId) throw new Error('L Oracle ne se consulte pas elle-meme');
@@ -100,8 +111,6 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       s.cuistotRoll = undefined;
       break;
     }
-    default:
-      throw new Error(`Capacite non implementee: ${action.type}`);
   }
 
   finishAbilityCall(s);
@@ -168,6 +177,13 @@ export function enumerateAbilityActions(s: GameState): Action[] {
     }
     case 'oracle':
       for (const t of aliveOthers) actions.push({ type: 'ORACLE_INSPECT', playerId: me, character: 'oracle', targetId: t.id });
+      break;
+    case 'singe':
+      for (const t of aliveOthers) {
+        if (t.character === 'gouverneur') continue;
+        if (lastTargetOf(s, 'singe') === t.id) continue;
+        actions.push({ type: 'SINGE_SWAP', playerId: me, character: 'singe', targetId: t.id });
+      }
       break;
   }
   return actions;
