@@ -31,7 +31,19 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       events.push({ type: 'CHARACTER_SLEPT', targetId: target.id, byPlayerId: action.playerId });
       break;
     }
-    // Les capacites concretes seront ajoutees ici (taches 6+).
+    case 'GOUVERNEUR_ACTION': {
+      if (action.mode === 'GAIN') {
+        const me = s.players.find((p) => p.id === action.playerId)!;
+        applyGoldDelta(me, +1, events);
+      } else {
+        if (!action.targetId) throw new Error('DRAIN requiert une cible');
+        const target = requireAliveTarget(s, action.targetId);
+        if (target.id === action.playerId) throw new Error('Le Gouverneur ne se draine pas lui-meme');
+        applyGoldDelta(target, -2, events);
+      }
+      break;
+    }
+    // Les capacites concretes seront ajoutees ici (taches 7+).
     default:
       throw new Error(`Capacite non implementee: ${action.type}`);
   }
@@ -64,6 +76,12 @@ export function enumerateAbilityActions(s: GameState): Action[] {
       for (const t of aliveOthers) {
         if (lastTargetOf(s, 'charmeur') === t.id) continue;
         actions.push({ type: 'CHARMEUR_SLEEP', playerId: me, character: 'charmeur', targetId: t.id });
+      }
+      break;
+    case 'gouverneur':
+      actions.push({ type: 'GOUVERNEUR_ACTION', playerId: me, character: 'gouverneur', mode: 'GAIN' });
+      for (const t of aliveOthers) {
+        actions.push({ type: 'GOUVERNEUR_ACTION', playerId: me, character: 'gouverneur', mode: 'DRAIN', targetId: t.id });
       }
       break;
   }
