@@ -3,6 +3,11 @@ import type { Action, GameState, GameEvent, PlayerState } from './types.js';
 import { lastTargetOf, setLastTarget, contiguousTriosExcluding } from './board.js';
 import { applyGoldDelta } from './gold.js';
 import { isVotableTarget } from './voting.js';
+import { DAY_CALL_ORDER, NIGHT_CALL_ORDER } from '@oye/content';
+
+function isActiveCharacter(c: string): boolean {
+  return (DAY_CALL_ORDER as readonly string[]).includes(c) || (NIGHT_CALL_ORDER as readonly string[]).includes(c);
+}
 
 /**
  * Applique une action de capacite. Valide qu'une requete ABILITY est en cours
@@ -131,6 +136,21 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       events.push({ type: 'CHARMED', targetId: target.id, voteTargetId: action.voteTargetId, byPlayerId: action.playerId });
       break;
     }
+    case 'SORCIERE_BEWITCH': {
+      const target = requireAliveTarget(s, action.targetId);
+      if (target.id === action.playerId) throw new Error('La Sorciere ne s ensorcelle pas elle-meme');
+      if (lastTargetOf(s, 'sorciere') === target.id) throw new Error('Pas deux fois de suite la meme cible (Sorciere)');
+      target.cannotVote = true;
+      target.asleep = true;
+      setLastTarget(s, 'sorciere', target.id);
+      events.push({ type: 'BEWITCHED', targetId: target.id, byPlayerId: action.playerId });
+      if (isActiveCharacter(target.character)) {
+        // La Sorciere agit a la place de la cible : requete enchainee, sans clore l'appel.
+        s.awaiting = { type: 'ABILITY', playerId: target.id, character: target.character, controller: action.playerId };
+        return events; // PAS de finishAbilityCall : la chaine cloturera
+      }
+      break;
+    }
   }
 
   finishAbilityCall(s);
@@ -209,6 +229,12 @@ export function enumerateAbilityActions(s: GameState): Action[] {
       for (const t of aliveOthers) {
         if (lastTargetOf(s, 'cache_sang') === t.id) continue;
         actions.push({ type: 'CACHE_SANG_PROTECT', playerId: me, character: 'cache_sang', targetId: t.id });
+      }
+      break;
+    case 'sorciere':
+      for (const t of aliveOthers) {
+        if (lastTargetOf(s, 'sorciere') === t.id) continue;
+        actions.push({ type: 'SORCIERE_BEWITCH', playerId: me, character: 'sorciere', targetId: t.id });
       }
       break;
     case 'sirene': {
