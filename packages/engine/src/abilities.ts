@@ -1,5 +1,7 @@
 // packages/engine/src/abilities.ts
-import type { Action, GameState, GameEvent } from './types.js';
+import type { Action, GameState, GameEvent, PlayerState } from './types.js';
+import { lastTargetOf, setLastTarget } from './board.js';
+import { applyGoldDelta } from './gold.js';
 
 /**
  * Applique une action de capacite. Valide qu'une requete ABILITY est en cours
@@ -20,7 +22,16 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
     case 'ABILITY_SKIP':
       events.push({ type: 'ABILITY_SKIPPED', playerId: action.playerId, character: action.character });
       break;
-    // Les capacites concretes seront ajoutees ici (taches 5+).
+    case 'CHARMEUR_SLEEP': {
+      const target = requireAliveTarget(s, action.targetId);
+      if (target.id === action.playerId) throw new Error('Le Charmeur ne peut pas s endormir lui-meme');
+      if (lastTargetOf(s, 'charmeur') === target.id) throw new Error('Pas deux fois de suite la meme cible (Charmeur)');
+      target.asleep = true;
+      setLastTarget(s, 'charmeur', target.id);
+      events.push({ type: 'CHARACTER_SLEPT', targetId: target.id, byPlayerId: action.playerId });
+      break;
+    }
+    // Les capacites concretes seront ajoutees ici (taches 6+).
     default:
       throw new Error(`Capacite non implementee: ${action.type}`);
   }
@@ -44,7 +55,23 @@ export function isAbilityAction(action: Action): boolean {
 export function enumerateAbilityActions(s: GameState): Action[] {
   const req = s.awaiting;
   if (!req || req.type !== 'ABILITY') return [];
-  const actions: Action[] = [{ type: 'ABILITY_SKIP', playerId: req.playerId, character: req.character }];
-  // Les options concretes par personnage seront ajoutees aux taches 5+.
+  const me = req.playerId;
+  const actions: Action[] = [{ type: 'ABILITY_SKIP', playerId: me, character: req.character }];
+  const aliveOthers = s.players.filter((p) => p.alive && p.id !== me);
+
+  switch (req.character) {
+    case 'charmeur':
+      for (const t of aliveOthers) {
+        if (lastTargetOf(s, 'charmeur') === t.id) continue;
+        actions.push({ type: 'CHARMEUR_SLEEP', playerId: me, character: 'charmeur', targetId: t.id });
+      }
+      break;
+  }
   return actions;
+}
+
+function requireAliveTarget(s: GameState, targetId: string): PlayerState {
+  const t = s.players.find((p) => p.id === targetId);
+  if (!t || !t.alive) throw new Error(`Cible invalide ou morte: ${targetId}`);
+  return t;
 }
