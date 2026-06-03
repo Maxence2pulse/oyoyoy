@@ -43,7 +43,13 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       }
       break;
     }
-    // Les capacites concretes seront ajoutees ici (taches 7+).
+    case 'FLIBUSTIER_SHOOT': {
+      const target = requireAliveTarget(s, action.targetId);
+      if (target.id === action.playerId) throw new Error('Le Flibustier ne se tire pas dessus');
+      applyGoldDelta(target, -3, events);
+      break;
+    }
+    // Les capacites concretes seront ajoutees ici (taches 8+).
     default:
       throw new Error(`Capacite non implementee: ${action.type}`);
   }
@@ -83,6 +89,9 @@ export function enumerateAbilityActions(s: GameState): Action[] {
       for (const t of aliveOthers) {
         actions.push({ type: 'GOUVERNEUR_ACTION', playerId: me, character: 'gouverneur', mode: 'DRAIN', targetId: t.id });
       }
+      break;
+    case 'flibustier':
+      for (const t of aliveOthers) actions.push({ type: 'FLIBUSTIER_SHOOT', playerId: me, character: 'flibustier', targetId: t.id });
       break;
   }
   return actions;
