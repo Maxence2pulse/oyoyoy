@@ -5,7 +5,7 @@ import type { GameState, GameEvent, PlayerState } from './types.js';
 
 /** Joueurs sollicites pour voter : vivants, hors Gouverneur, dans l'ordre de table. */
 function eligibleVoters(s: GameState): PlayerState[] {
-  return s.players.filter((p) => p.alive && p.character !== 'gouverneur');
+  return s.players.filter((p) => p.alive && p.character !== 'gouverneur' && !p.cannotVote);
 }
 
 /**
@@ -46,13 +46,35 @@ export function openVote(s: GameState): void {
   promptNext(s);
 }
 
-/** Pose l'attente sur le prochain votant, ou resout le vote si tous ont decide. */
+/** Pose l'attente sur le prochain votant ; resout d'abord automatiquement tout votant forcé (Sirene). */
 function promptNext(s: GameState): void {
-  const next = nextVoter(s);
-  if (next) {
+  // Resoudre en boucle les votants forces tant qu'il y en a en tete de file.
+  for (;;) {
+    const next = nextVoter(s);
+    if (!next) { s.awaiting = null; return; }
+    if (next.forcedVoteTarget) {
+      resolveForcedVote(s, next);
+      continue; // passer au votant suivant
+    }
     s.awaiting = { type: 'VOTE_DECLARE', playerId: next.id };
+    return;
+  }
+}
+
+/** Resout le vote force d'un envoute (Sirene) : il paie s'il le peut, sinon il decline. */
+function resolveForcedVote(s: GameState, voter: PlayerState): void {
+  const vote = s.vote!;
+  const target = voter.forcedVoteTarget!;
+  // Cible toujours valide ? (peut etre morte entre-temps) sinon : decline.
+  if (voter.gold > vote.cost && isVotableTarget(s, voter.id, target)) {
+    const events: GameEvent[] = [];
+    applyGoldDelta(voter, -vote.cost, events);
+    s.log.push(...events);
+    vote.voters.push(voter.id);
+    vote.ballots[voter.id] = target;
+    s.log.push({ type: 'FORCED_VOTE', voterId: voter.id, targetId: target });
   } else {
-    s.awaiting = null; // resolution geree par resolveVote via advance
+    addDeclined(s, voter.id);
   }
 }
 
