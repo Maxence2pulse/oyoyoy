@@ -65,6 +65,12 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       }
       break;
     }
+    case 'ORACLE_INSPECT': {
+      const target = requireAliveTarget(s, action.targetId);
+      if (target.id === action.playerId) throw new Error('L Oracle ne se consulte pas elle-meme');
+      events.push({ type: 'ORACLE_RESULT', playerId: action.playerId, aboutId: target.id, faction: target.faction });
+      break;
+    }
     case 'VOLEUSE_STEAL': {
       const victim = requireAliveTarget(s, action.fromId);
       if (victim.id === action.playerId) throw new Error('La Voleuse ne se vole pas elle-meme');
@@ -160,6 +166,9 @@ export function enumerateAbilityActions(s: GameState): Action[] {
       }
       break;
     }
+    case 'oracle':
+      for (const t of aliveOthers) actions.push({ type: 'ORACLE_INSPECT', playerId: me, character: 'oracle', targetId: t.id });
+      break;
   }
   return actions;
 }
