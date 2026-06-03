@@ -112,6 +112,40 @@ describe('vote vanilla', () => {
     expect(s.awaiting).toBeNull();
   });
 
+  it('enumerateLegalActions ne propose pas willVote:true si le joueur a exactement cost or', () => {
+    const s = gameAtVote();
+    const voterId = s.awaiting!.playerId;
+    // Fixer l'or du votant exactement au cout du vote (1).
+    s.players.find((p) => p.id === voterId)!.gold = 1;
+    const actions = enumerateLegalActions(s, voterId);
+    expect(actions.some((a) => a.type === 'VOTE_DECLARE' && (a as { willVote: boolean }).willVote === true)).toBe(false);
+    expect(actions.some((a) => a.type === 'VOTE_DECLARE' && (a as { willVote: boolean }).willVote === false)).toBe(true);
+  });
+
+  it('applyAction VOTE_DECLARE willVote:true leve une erreur si le joueur a exactement cost or', () => {
+    const s = gameAtVote();
+    const voterId = s.awaiting!.playerId;
+    // Fixer l'or du votant exactement au cout du vote (1).
+    s.players.find((p) => p.id === voterId)!.gold = 1;
+    expect(() =>
+      applyAction(s, { type: 'VOTE_DECLARE', playerId: voterId, willVote: true }),
+    ).toThrow('Vote impossible : or insuffisant pour payer sans mourir');
+  });
+
+  it('un votant avec cost+1 or (=2) peut voter : or residuel = 1, vivant, attend VOTE_TARGET', () => {
+    let s = gameAtVote();
+    const voterId = s.awaiting!.playerId;
+    // Fixer l'or du votant a 2 (cost+1, avec cost=1).
+    s.players.find((p) => p.id === voterId)!.gold = 2;
+    const result = applyAction(s, { type: 'VOTE_DECLARE', playerId: voterId, willVote: true });
+    s = result.state;
+    const player = s.players.find((p) => p.id === voterId)!;
+    expect(player.gold).toBe(1);
+    expect(player.alive).toBe(true);
+    expect(s.awaiting?.type).toBe('VOTE_TARGET');
+    expect(s.awaiting?.playerId).toBe(voterId);
+  });
+
   it('egalite avec Gouverneur mort : elimination RNG deterministe (meme seed -> meme mort)', () => {
     // Construit un etat de vote en egalite avec le Gouverneur mort, et exerce
     // directement la branche d'egalite RNG de resolve via resolveVoteIfReady.

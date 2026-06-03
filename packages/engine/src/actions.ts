@@ -34,11 +34,15 @@ export function enumerateLegalActions(state: GameState, playerId: string): Actio
   if (!a || a.playerId !== playerId) return [];
 
   switch (a.type) {
-    case 'VOTE_DECLARE':
-      return [
-        { type: 'VOTE_DECLARE', playerId, willVote: true },
-        { type: 'VOTE_DECLARE', playerId, willVote: false },
-      ];
+    case 'VOTE_DECLARE': {
+      const voteCost = state.vote?.cost ?? 1;
+      const voter = state.players.find((p) => p.id === playerId);
+      const canVote = voter !== undefined && voter.gold > voteCost;
+      const actions: Action[] = [];
+      if (canVote) actions.push({ type: 'VOTE_DECLARE', playerId, willVote: true });
+      actions.push({ type: 'VOTE_DECLARE', playerId, willVote: false });
+      return actions;
+    }
     case 'VOTE_TARGET':
       return state.players
         .filter((p) => isVotableTarget(state, playerId, p.id))

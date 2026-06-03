@@ -1,5 +1,6 @@
 // packages/engine/src/voting.ts
 import { createRng, roundSeed, TIEBREAK_SALT } from './rng.js';
+import { applyGoldDelta } from './gold.js';
 import type { GameState, GameEvent, PlayerState } from './types.js';
 
 /** Joueurs sollicites pour voter : vivants, hors Gouverneur, dans l'ordre de table. */
@@ -55,6 +56,7 @@ function promptNext(s: GameState): void {
   }
 }
 
+// NB: regle "il faut > cost pour voter" — a reconcilier avec la Demoiselle au Plan 3 (passifs).
 export function declareVote(s: GameState, playerId: string, willVote: boolean): GameEvent[] {
   const vote = s.vote!;
   if (s.awaiting?.type !== 'VOTE_DECLARE' || s.awaiting.playerId !== playerId) {
@@ -63,9 +65,12 @@ export function declareVote(s: GameState, playerId: string, willVote: boolean): 
   const events: GameEvent[] = [];
   if (willVote) {
     const player = s.players.find((p) => p.id === playerId)!;
-    // Paiement du vote : 1 Piece d'or (clamp a 0).
-    player.gold = Math.max(0, player.gold - vote.cost);
-    events.push({ type: 'GOLD_CHANGED', playerId, delta: -vote.cost, gold: player.gold });
+    if (player.gold <= vote.cost) {
+      throw new Error('Vote impossible : or insuffisant pour payer sans mourir');
+    }
+    // Paiement du vote via le chemin canonique (emet GOLD_CHANGED proprement).
+    // Gold > cost est garanti ci-dessus, donc applyGoldDelta ne declenchera jamais la mort.
+    applyGoldDelta(player, -vote.cost, events);
     vote.voters.push(playerId);
     s.awaiting = { type: 'VOTE_TARGET', playerId };
   } else {
