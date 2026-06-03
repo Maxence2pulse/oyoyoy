@@ -6,6 +6,7 @@ export function defaultIslandMods(): IslandMods {
     goldGainBonus: 0, goldGainMultiplier: 1, noGoldGain: false, extraLossPerLoss: 0,
     voteCostOverride: null, skipNavigation: false, skipPlanche: false, doublePlanche: false,
     abilityGoldCost: 0, scorbutThreshold: null, medecinCap: null, sacrificedId: null,
+    retaliateOnLoss: false,
   };
 }
 

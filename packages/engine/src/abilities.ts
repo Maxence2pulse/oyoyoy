@@ -1,7 +1,7 @@
 // packages/engine/src/abilities.ts
 import type { Action, GameState, GameEvent, PlayerState } from './types.js';
 import { lastTargetOf, setLastTarget, contiguousTriosExcluding } from './board.js';
-import { applyGoldDelta } from './gold.js';
+import { changeGold } from './gold.js';
 import { isVotableTarget } from './voting.js';
 import { DAY_CALL_ORDER, NIGHT_CALL_ORDER } from '@oye/content';
 
@@ -41,24 +41,24 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
     case 'GOUVERNEUR_ACTION': {
       if (action.mode === 'GAIN') {
         const me = s.players.find((p) => p.id === action.playerId)!;
-        applyGoldDelta(me, +1, events);
+        changeGold(s, me, +1, events, 'GAIN');
       } else {
         if (!action.targetId) throw new Error('DRAIN requiert une cible');
         const target = requireAliveTarget(s, action.targetId);
         if (target.id === action.playerId) throw new Error('Le Gouverneur ne se draine pas lui-meme');
-        applyGoldDelta(target, -2, events);
+        damage(s, action.playerId, target, 2, events);
       }
       break;
     }
     case 'FLIBUSTIER_SHOOT': {
       const target = requireAliveTarget(s, action.targetId);
       if (target.id === action.playerId) throw new Error('Le Flibustier ne se tire pas dessus');
-      applyGoldDelta(target, -3, events);
+      damage(s, action.playerId, target, 3, events);
       break;
     }
     case 'MEDECIN_HEAL': {
       const target = requireAliveTarget(s, action.targetId);
-      applyGoldDelta(target, +3, events);
+      changeGold(s, target, +3, events, 'GAIN');
       break;
     }
     case 'CANONNIERE_FIRE': {
@@ -67,7 +67,7 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       );
       if (!valid) throw new Error('Trio invalide (doit etre 3 sieges contigus vivants, hors Canonniere)');
       for (const id of action.targetIds) {
-        applyGoldDelta(s.players.find((p) => p.id === id)!, -1, events);
+        damage(s, action.playerId, s.players.find((p) => p.id === id)!, 1, events);
       }
       break;
     }
@@ -96,10 +96,10 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       const total = entries.reduce((sum, [, n]) => sum + n, 0);
       if (entries.some(([, n]) => n < 0 || !Number.isInteger(n))) throw new Error('Redistribution invalide');
       if (total !== stolen) throw new Error(`La redistribution (${total}) doit egaler le montant vole (${stolen})`);
-      applyGoldDelta(victim, -stolen, events);
+      changeGold(s, victim, -stolen, events, 'NEUTRAL');
       for (const [pid, n] of entries) {
         if (n === 0) continue;
-        applyGoldDelta(requireAliveTarget(s, pid), +n, events);
+        changeGold(s, requireAliveTarget(s, pid), +n, events, 'NEUTRAL');
       }
       break;
     }
@@ -112,7 +112,7 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       for (const [pid, n] of entries) {
         if (n === 0) continue;
         const t = requireAliveTarget(s, pid);
-        applyGoldDelta(t, +n, events);
+        changeGold(s, t, +n, events, 'GAIN');
       }
       s.cuistotRoll = undefined;
       break;
@@ -248,6 +248,15 @@ export function enumerateAbilityActions(s: GameState): Action[] {
     }
   }
   return actions;
+}
+
+/** Inflige une perte d'or a une cible. Gere Oeil pour oeil (riposte sur l'attaquant). */
+function damage(s: GameState, attackerId: string, target: PlayerState, amount: number, events: GameEvent[]): void {
+  changeGold(s, target, -amount, events, 'LOSS');
+  if (s.islandMods?.retaliateOnLoss) {
+    const attacker = s.players.find((p) => p.id === attackerId);
+    if (attacker && attacker.alive && attacker.id !== target.id) changeGold(s, attacker, -1, events, 'LOSS');
+  }
 }
 
 function requireAliveTarget(s: GameState, targetId: string): PlayerState {

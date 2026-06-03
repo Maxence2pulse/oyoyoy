@@ -20,8 +20,9 @@ export const ISLAND_EFFECTS: Record<string, IslandEffect> = {
   },
   ile_reconfort: (s, ev) => { for (const p of alivePlayers(s)) if (p.gold <= 3) changeGold(s, p, +1, ev, 'GAIN'); },
   coffre_tresor: (s, ev) => { for (const p of alivePlayers(s)) changeGold(s, p, +1, ev, 'GAIN'); },
-  corne_abondance: noop,
-  ile_opulence: noop, ma_tournee: noop,
+  corne_abondance: (s) => { s.islandMods!.goldGainBonus += 1; },
+  ile_opulence: (s) => { s.islandMods!.goldGainMultiplier *= 2; },
+  ma_tournee: noop,
   revolte_flots: (s, ev) => {
     const gov = s.players.find((p) => p.character === 'gouverneur' && p.alive);
     if (!gov) return;
@@ -41,8 +42,11 @@ export const ISLAND_EFFECTS: Record<string, IslandEffect> = {
     const max = Math.max(...alive.map((p) => p.gold));
     for (const p of alive) if (p.gold === max) changeGold(s, p, -2, ev, 'LOSS');
   },
-  mauvais_oeil: noop, tresor_maudit: noop, scorbut: noop, remedes_perimes: noop,
-  tribut_planche: noop, oeil_pour_oeil: noop,
+  mauvais_oeil: (s) => { s.islandMods!.extraLossPerLoss += 1; },
+  tresor_maudit: (s) => { s.islandMods!.noGoldGain = true; },
+  scorbut: noop, remedes_perimes: noop,
+  tribut_planche: noop,
+  oeil_pour_oeil: (s) => { s.islandMods!.retaliateOnLoss = true; },
   // Chaos
   ile_singe: noop, perroquet_farceur: noop, triangle_bermudes: noop, ile_revelations: noop,
   ile_cannibales: noop, pacte_maudit: noop, nuit_noire: noop,

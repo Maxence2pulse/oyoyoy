@@ -28,6 +28,8 @@ export interface IslandMods {
   medecinCap: number | null;
   /** Joueur sacrifie ce tour (Ile des Cannibales) : ni capacite, ni vote, inciblable. */
   sacrificedId: string | null;
+  /** Faire perdre de l'or a autrui fait perdre 1 or en retour a l'auteur (Oeil pour oeil). */
+  retaliateOnLoss: boolean;
 }
 
 export interface PlayerState {
