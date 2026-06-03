@@ -2,6 +2,7 @@
 import type { Action, GameState, GameEvent, PlayerState } from './types.js';
 import { lastTargetOf, setLastTarget, contiguousTriosExcluding } from './board.js';
 import { applyGoldDelta } from './gold.js';
+import { isVotableTarget } from './voting.js';
 
 /**
  * Applique une action de capacite. Valide qu'une requete ABILITY est en cours
@@ -120,6 +121,16 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       events.push({ type: 'PROTECTED', targetId: target.id, byPlayerId: action.playerId });
       break;
     }
+    case 'SIRENE_CHARM': {
+      const target = requireAliveTarget(s, action.targetId);
+      if (target.id === action.playerId) throw new Error('La Sirene ne s envoute pas elle-meme');
+      if (lastTargetOf(s, 'sirene') === target.id) throw new Error('Pas deux fois de suite la meme cible (Sirene)');
+      if (!isVotableTarget(s, target.id, action.voteTargetId)) throw new Error('Cible de vote imposee invalide');
+      target.forcedVoteTarget = action.voteTargetId;
+      setLastTarget(s, 'sirene', target.id);
+      events.push({ type: 'CHARMED', targetId: target.id, voteTargetId: action.voteTargetId, byPlayerId: action.playerId });
+      break;
+    }
   }
 
   finishAbilityCall(s);
@@ -200,6 +211,15 @@ export function enumerateAbilityActions(s: GameState): Action[] {
         actions.push({ type: 'CACHE_SANG_PROTECT', playerId: me, character: 'cache_sang', targetId: t.id });
       }
       break;
+    case 'sirene': {
+      const victims = aliveOthers.filter((t) => t.character !== 'gouverneur' && lastTargetOf(s, 'sirene') !== t.id);
+      for (const victim of victims) {
+        const voteTargets = s.players.filter((p) => isVotableTarget(s, victim.id, p.id));
+        const v = voteTargets[0];
+        if (v) actions.push({ type: 'SIRENE_CHARM', playerId: me, character: 'sirene', targetId: victim.id, voteTargetId: v.id });
+      }
+      break;
+    }
   }
   return actions;
 }
