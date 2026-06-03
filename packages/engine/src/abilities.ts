@@ -49,7 +49,12 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       applyGoldDelta(target, -3, events);
       break;
     }
-    // Les capacites concretes seront ajoutees ici (taches 8+).
+    case 'MEDECIN_HEAL': {
+      const target = requireAliveTarget(s, action.targetId);
+      applyGoldDelta(target, +3, events);
+      break;
+    }
+    // Les capacites concretes seront ajoutees ici (taches 9+).
     default:
       throw new Error(`Capacite non implementee: ${action.type}`);
   }
@@ -92,6 +97,11 @@ export function enumerateAbilityActions(s: GameState): Action[] {
       break;
     case 'flibustier':
       for (const t of aliveOthers) actions.push({ type: 'FLIBUSTIER_SHOOT', playerId: me, character: 'flibustier', targetId: t.id });
+      break;
+    case 'medecin':
+      for (const t of s.players.filter((p) => p.alive)) {
+        actions.push({ type: 'MEDECIN_HEAL', playerId: me, character: 'medecin', targetId: t.id });
+      }
       break;
   }
   return actions;
