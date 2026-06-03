@@ -49,6 +49,29 @@ export function enqueueNeighborGainOffer(s: GameState, gainerId: string): void {
 }
 
 /**
+ * Empile les offres des passifs reactifs a une PERTE causee par une capacite.
+ * Ordre d'empilage : Gardien de l'Ancre -> Maitre de la Poudre -> Capitaine.
+ * @param preGold or de la victime AVANT le coup ; `realized` la perte effective.
+ */
+export function enqueueAbilityLossOffers(
+  s: GameState, attackerId: string, victimId: string, preGold: number, realized: number,
+): void {
+  if (realized <= 0) return;
+  const victim = s.players.find((p) => p.id === victimId);
+  const lethal = !!victim && !victim.alive;
+  s.pendingInterrupts ??= [];
+  // Gardien de l'Ancre : empilage ajoute par la tache 7 (en PREMIER).
+  // Maitre de la Poudre : empilage ajoute par la tache 6 (en DEUXIEME).
+  // Capitaine : si la victime est morte du coup, prendre 1 or au tueur.
+  if (lethal) {
+    for (const cap of s.players.filter((p) => p.alive && p.character === 'capitaine' && p.id !== attackerId && p.id !== victimId)) {
+      s.pendingInterrupts.push({ kind: 'CAPITAINE', playerId: cap.id, killerId: attackerId, victimId });
+    }
+  }
+  void preGold; // utilise par le Gardien de l'Ancre (tache 7).
+}
+
+/**
  * Revalide une offre contre l'etat courant : la cascade a pu l'invalider
  * (porteur mort, victime ressuscitee, etc.). Renvoie false => l'offre est jetee.
  * Chaque tache concrete enrichit ce switch.
@@ -63,6 +86,13 @@ export function offerValid(s: GameState, offer: PassiveOffer): boolean {
       const dead = s.players.find((p) => p.id === offer.deadId);
       // Tient si l'Ange est vivant & solvable et que la cible est toujours morte.
       return !!ange && ange.alive && ange.gold >= 4 && !!dead && !dead.alive;
+    }
+    case 'CAPITAINE': {
+      const cap = s.players.find((p) => p.id === offer.playerId);
+      const killer = s.players.find((p) => p.id === offer.killerId);
+      const victim = s.players.find((p) => p.id === offer.victimId);
+      // Tient si le Capitaine vit, le tueur vit & solvable (pour lui prendre 1) et la victime est bien morte.
+      return !!cap && cap.alive && !!killer && killer.alive && killer.gold > 0 && !!victim && !victim.alive;
     }
     // Branche par les taches concretes. Par defaut : le porteur doit etre defini.
     default:
@@ -139,6 +169,16 @@ export function applyPassive(s: GameState, action: Action): GameEvent[] {
       changeGold(s, ange, -4, events, 'LOSS'); // peut tuer l'Ange (cascade)
       return events;
     }
+    case 'CAPITAINE_TAKE': {
+      const cap = s.players.find((p) => p.id === offer.playerId)!;
+      const killer = s.players.find((p) => p.id === action.killerId);
+      if (!killer || !killer.alive || killer.gold <= 0) throw new Error('Tueur invalide (Capitaine)');
+      // Transfert NEUTRAL (vol, non modifie par l'Ile) : -1 tueur, +1 Capitaine.
+      changeGold(s, killer, -1, events, 'NEUTRAL');
+      changeGold(s, cap, +1, events, 'NEUTRAL');
+      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'capitaine', playerId: cap.id });
+      return events;
+    }
     default:
       throw new Error(`Action passive non geree: ${action.type}`);
   }
@@ -158,6 +198,9 @@ export function enumeratePassiveActions(s: GameState): Action[] {
   }
   if (offer.kind === 'ANGE_GARDIEN') {
     actions.push({ type: 'ANGE_GARDIEN_REVIVE', playerId: me, deadId: offer.deadId });
+  }
+  if (offer.kind === 'CAPITAINE') {
+    actions.push({ type: 'CAPITAINE_TAKE', playerId: me, killerId: offer.killerId });
   }
   // Options concretes ajoutees par les taches suivantes selon offer.kind.
   return actions;

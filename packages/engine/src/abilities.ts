@@ -2,6 +2,7 @@
 import type { Action, GameState, GameEvent, PlayerState } from './types.js';
 import { lastTargetOf, setLastTarget, contiguousTriosExcluding } from './board.js';
 import { changeGold } from './gold.js';
+import { enqueueAbilityLossOffers } from './passives.js';
 import { isVotableTarget } from './voting.js';
 import { DAY_CALL_ORDER, NIGHT_CALL_ORDER } from '@oye/content';
 
@@ -272,11 +273,15 @@ export function enumerateAbilityActions(s: GameState): Action[] {
 
 /** Inflige une perte d'or a une cible. Gere Oeil pour oeil (riposte sur l'attaquant). */
 function damage(s: GameState, attackerId: string, target: PlayerState, amount: number, events: GameEvent[]): void {
+  const preGold = target.gold;
   changeGold(s, target, -amount, events, 'LOSS');
+  const realized = preGold - target.gold;
   if (s.islandMods?.retaliateOnLoss) {
     const attacker = s.players.find((p) => p.id === attackerId);
     if (attacker && attacker.alive && attacker.id !== target.id) changeGold(s, attacker, -1, events, 'LOSS');
   }
+  // Empile les offres des passifs reactifs a une perte par capacite (Gardien -> Maitre -> Capitaine).
+  enqueueAbilityLossOffers(s, attackerId, target.id, preGold, realized);
 }
 
 function requireAliveTarget(s: GameState, targetId: string): PlayerState {
