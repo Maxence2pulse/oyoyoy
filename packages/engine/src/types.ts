@@ -15,6 +15,8 @@ export interface PlayerState {
   gold: number;
   maxGold: number;
   alive: boolean;
+  /** Endormi ce tour par le Charmeur : ne peut pas utiliser sa capacite (mais vote). Reset chaque tour. */
+  asleep?: boolean;
 }
 
 export interface GameConfig {
@@ -46,6 +48,12 @@ export interface GameState {
   _planche_tie?: string[] | undefined;
   /** ids des joueurs ayant decline le vote ce tour (interne). */
   _declined?: string[];
+  /** Index courant dans l'ordre d'appel de la phase active (Navigation/Nuit). */
+  _callIndex?: number;
+  /** Derniere cible par personnage actif, pour la regle "pas 2x de suite" (characterId -> playerId). */
+  lastTargets?: Record<string, string>;
+  /** Resultat du de du Cuistot pour le tour courant (cap de repartition), ou undefined. */
+  cuistotRoll?: number | undefined;
 }
 
 export interface VoteState {
@@ -59,12 +67,25 @@ export interface VoteState {
 
 /** Une requete d'action que le moteur attend d'un joueur precis. */
 export type ActionRequest =
-  | { type: 'VOTE_DECLARE'; playerId: string }      // lever la main ou passer
-  | { type: 'VOTE_TARGET'; playerId: string }       // designer une cible
-  | { type: 'GOUVERNEUR_TIEBREAK'; playerId: string }; // trancher une egalite
+  | { type: 'ABILITY'; playerId: string; character: CharacterId }  // le MJ appelle `character`, tenu par playerId
+  | { type: 'VOTE_DECLARE'; playerId: string }
+  | { type: 'VOTE_TARGET'; playerId: string }
+  | { type: 'GOUVERNEUR_TIEBREAK'; playerId: string };
 
 /** Une action soumise par un joueur. */
 export type Action =
+  // Capacites (Plan 2)
+  | { type: 'ABILITY_SKIP'; playerId: string; character: CharacterId }
+  | { type: 'CHARMEUR_SLEEP'; playerId: string; character: CharacterId; targetId: string }
+  | { type: 'GOUVERNEUR_ACTION'; playerId: string; character: CharacterId; mode: 'DRAIN' | 'GAIN'; targetId?: string }
+  | { type: 'FLIBUSTIER_SHOOT'; playerId: string; character: CharacterId; targetId: string }
+  | { type: 'MEDECIN_HEAL'; playerId: string; character: CharacterId; targetId: string }
+  | { type: 'CANONNIERE_FIRE'; playerId: string; character: CharacterId; targetIds: string[] }
+  | { type: 'CUISTOT_DISTRIBUTE'; playerId: string; character: CharacterId; allocations: Record<string, number> }
+  | { type: 'VOLEUSE_STEAL'; playerId: string; character: CharacterId; fromId: string; allocations: Record<string, number> }
+  | { type: 'ORACLE_INSPECT'; playerId: string; character: CharacterId; targetId: string }
+  | { type: 'SINGE_SWAP'; playerId: string; character: CharacterId; targetId: string }
+  // Vote (Plan 1)
   | { type: 'VOTE_DECLARE'; playerId: string; willVote: boolean }
   | { type: 'VOTE_TARGET'; playerId: string; targetId: string }
   | { type: 'GOUVERNEUR_TIEBREAK'; playerId: string; targetId: string };
@@ -75,7 +96,14 @@ export type GameEvent =
   | { type: 'ISLAND_DRAWN'; islandId: string }
   | { type: 'GOLD_CHANGED'; playerId: string; delta: number; gold: number }
   | { type: 'PLAYER_DIED'; playerId: string; cause: 'PLANCHE' | 'ZERO_GOLD' }
-  | { type: 'GAME_OVER'; winner: Faction };
+  | { type: 'GAME_OVER'; winner: Faction }
+  // Capacites (Plan 2)
+  | { type: 'ABILITY_SKIPPED'; playerId: string; character: CharacterId }
+  | { type: 'CHARACTER_SLEPT'; targetId: string; byPlayerId: string }
+  | { type: 'CUISTOT_ROLLED'; playerId: string; roll: number }
+  | { type: 'PERSONA_SWAPPED'; playerA: string; playerB: string }
+  /** Resultat prive de l'Oracle : seul `playerId` doit le voir (filtrage cote serveur, Plan 5). */
+  | { type: 'ORACLE_RESULT'; playerId: string; aboutId: string; faction: Faction };
 
 export interface ApplyResult {
   state: GameState;
