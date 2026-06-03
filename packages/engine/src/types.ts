@@ -30,6 +30,8 @@ export interface IslandMods {
   sacrificedId: string | null;
   /** Faire perdre de l'or a autrui fait perdre 1 or en retour a l'auteur (Oeil pour oeil). */
   retaliateOnLoss: boolean;
+  /** La Sirene peut etre activee deux fois ce tour (Echos des Abysses). Drapeau pose ; effet complet reporte. */
+  sireneTwice: boolean;
 }
 
 export interface PlayerState {
@@ -93,6 +95,8 @@ export interface GameState {
   _protectionUsed?: boolean;
   /** Modificateurs apportes par la Carte Ile du tour. Reinitialises chaque tour. */
   islandMods?: IslandMods;
+  /** Nombre de Planches deja resolues ce tour (Le Kraken est affame en enchaine 2). Reset chaque tour. */
+  _plancheCount?: number;
 }
 
 export interface VoteState {

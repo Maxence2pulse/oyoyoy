@@ -22,7 +22,7 @@ export const ISLAND_EFFECTS: Record<string, IslandEffect> = {
   coffre_tresor: (s, ev) => { for (const p of alivePlayers(s)) changeGold(s, p, +1, ev, 'GAIN'); },
   corne_abondance: (s) => { s.islandMods!.goldGainBonus += 1; },
   ile_opulence: (s) => { s.islandMods!.goldGainMultiplier *= 2; },
-  ma_tournee: noop,
+  ma_tournee: (s) => { s.islandMods!.voteCostOverride = 0; },
   revolte_flots: (s, ev) => {
     const gov = s.players.find((p) => p.character === 'gouverneur' && p.alive);
     if (!gov) return;
@@ -45,13 +45,21 @@ export const ISLAND_EFFECTS: Record<string, IslandEffect> = {
   mauvais_oeil: (s) => { s.islandMods!.extraLossPerLoss += 1; },
   tresor_maudit: (s) => { s.islandMods!.noGoldGain = true; },
   scorbut: noop, remedes_perimes: noop,
-  tribut_planche: noop,
+  tribut_planche: (s) => { s.islandMods!.voteCostOverride = 2; },
   oeil_pour_oeil: (s) => { s.islandMods!.retaliateOnLoss = true; },
   // Chaos
   ile_singe: noop, perroquet_farceur: noop, triangle_bermudes: noop, ile_revelations: noop,
-  ile_cannibales: noop, pacte_maudit: noop, nuit_noire: noop,
+  ile_cannibales: noop, pacte_maudit: noop,
+  // Nuit noire : cosmetique (l'app gere la confidentialite) -> pas d'effet mecanique.
+  nuit_noire: noop,
   // Structure
-  ile_deserte: noop, ile_repit: noop, vents_contraires: noop, echos_abysses: noop, kraken_affame: noop,
+  ile_deserte: noop,
+  ile_repit: (s) => { s.islandMods!.skipPlanche = true; },
+  vents_contraires: (s) => { s.islandMods!.skipNavigation = true; },
+  // Echos des Abysses : drapeau seulement ce plan ; la 2e activation effective de
+  // la Sirene est reportee (revision du scan d'appel — note Plan 3b/ulterieur).
+  echos_abysses: (s) => { s.islandMods!.sireneTwice = true; },
+  kraken_affame: (s) => { s.islandMods!.doublePlanche = true; },
 };
 
 export function applyIslandEffect(s: GameState, islandId: string, events: GameEvent[]): void {

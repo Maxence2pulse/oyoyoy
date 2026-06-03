@@ -41,6 +41,7 @@ export function advance(state: GameState): GameState {
         break;
       }
       case 'NAVIGATION': {
+        if (s.islandMods?.skipNavigation) { s._callIndex = 0; enter(s, 'NUIT'); break; }
         const next = scanCallOrder(s, DAY_CALL_ORDER);
         if (next) { s.awaiting = next; return s; }
         s._callIndex = 0;
@@ -51,13 +52,12 @@ export function advance(state: GameState): GameState {
         const next = scanCallOrder(s, NIGHT_CALL_ORDER);
         if (next) { s.awaiting = next; return s; }
         s._callIndex = undefined;
-        if (s.round === 1) {
-          // Tour 1 : pas de Phase Planche -> tour suivant.
+        // Tour 1 : pas de Phase Planche. Ile du Repit : Planche sautee ce tour.
+        if (s.round === 1 || s.islandMods?.skipPlanche) {
           startNextRound(s);
           return s; // un nouveau tour est un point d'arret (ile tiree, awaiting null)
-        } else {
-          enter(s, 'PLANCHE');
         }
+        enter(s, 'PLANCHE');
         break;
       }
       case 'PLANCHE': {
@@ -66,11 +66,20 @@ export function advance(state: GameState): GameState {
           return s;
         }
         if (resolveVoteIfReady(s)) {
+          s._plancheCount = (s._plancheCount ?? 0) + 1;
+          // Le Kraken est affame : enchainer une 2e Planche (sans re-tirer de Carte Ile).
+          if (s.islandMods?.doublePlanche && s._plancheCount < 2) {
+            s.vote = null;
+            s._declined = [];
+            s._planche_done = false;
+            s._planche_tie = undefined;
+            openVote(s);
+            return s;
+          }
           startNextRound(s);
           return s; // un nouveau tour est un point d'arret (ile tiree, awaiting null)
-        } else {
-          return s; // en attente d'actions de vote
         }
+        return s; // en attente d'actions de vote
       }
     }
   }
@@ -115,6 +124,7 @@ function startNextRound(s: GameState): void {
   s._declined = [];
   s._planche_done = false;
   s._planche_tie = undefined;
+  s._plancheCount = 0;
   s._callIndex = 0;
   s.cuistotRoll = undefined;
   for (const p of s.players) {

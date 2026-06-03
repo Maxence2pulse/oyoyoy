@@ -41,7 +41,8 @@ function addDeclined(s: GameState, id: string): void {
 }
 
 export function openVote(s: GameState): void {
-  s.vote = { voters: [], ballots: {}, cost: 1 };
+  const cost = s.islandMods?.voteCostOverride ?? 1;
+  s.vote = { voters: [], ballots: {}, cost };
   s._declined = [];
   promptNext(s);
 }
