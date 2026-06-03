@@ -1,6 +1,6 @@
 // packages/engine/src/abilities.ts
 import type { Action, GameState, GameEvent, PlayerState } from './types.js';
-import { lastTargetOf, setLastTarget } from './board.js';
+import { lastTargetOf, setLastTarget, contiguousTriosExcluding } from './board.js';
 import { applyGoldDelta } from './gold.js';
 
 /**
@@ -54,7 +54,16 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       applyGoldDelta(target, +3, events);
       break;
     }
-    // Les capacites concretes seront ajoutees ici (taches 9+).
+    case 'CANONNIERE_FIRE': {
+      const valid = contiguousTriosExcluding(s, action.playerId).some(
+        (trio) => trio.length === action.targetIds.length && trio.every((id, i) => id === action.targetIds[i]),
+      );
+      if (!valid) throw new Error('Trio invalide (doit etre 3 sieges contigus vivants, hors Canonniere)');
+      for (const id of action.targetIds) {
+        applyGoldDelta(s.players.find((p) => p.id === id)!, -1, events);
+      }
+      break;
+    }
     default:
       throw new Error(`Capacite non implementee: ${action.type}`);
   }
@@ -101,6 +110,11 @@ export function enumerateAbilityActions(s: GameState): Action[] {
     case 'medecin':
       for (const t of s.players.filter((p) => p.alive)) {
         actions.push({ type: 'MEDECIN_HEAL', playerId: me, character: 'medecin', targetId: t.id });
+      }
+      break;
+    case 'canonniere':
+      for (const trio of contiguousTriosExcluding(s, me)) {
+        actions.push({ type: 'CANONNIERE_FIRE', playerId: me, character: 'canonniere', targetIds: trio });
       }
       break;
   }
