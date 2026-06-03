@@ -1,0 +1,51 @@
+// packages/engine/src/actions.ts
+import { declareVote, castVote, governorTiebreak } from './voting.js';
+import { advance } from './phases.js';
+import type { Action, ApplyResult, GameEvent, GameState } from './types.js';
+
+/**
+ * Applique une action joueur a l'etat (immutable : retourne un nouvel etat).
+ * Valide que l'action correspond a l'attente courante, puis fait avancer la machine.
+ */
+export function applyAction(state: GameState, action: Action): ApplyResult {
+  const s = structuredClone(state);
+  const events: GameEvent[] = [];
+
+  switch (action.type) {
+    case 'VOTE_DECLARE':
+      events.push(...declareVote(s, action.playerId, action.willVote));
+      break;
+    case 'VOTE_TARGET':
+      events.push(...castVote(s, action.playerId, action.targetId));
+      break;
+    case 'GOUVERNEUR_TIEBREAK':
+      events.push(...governorTiebreak(s, action.playerId, action.targetId));
+      break;
+  }
+
+  s.log.push(...events);
+  const advanced = advance(s);
+  return { state: advanced, events };
+}
+
+/** Enumere les actions legales d'un joueur donne dans l'etat courant (pour l'IA et les tests). */
+export function enumerateLegalActions(state: GameState, playerId: string): Action[] {
+  const a = state.awaiting;
+  if (!a || a.playerId !== playerId) return [];
+
+  switch (a.type) {
+    case 'VOTE_DECLARE':
+      return [
+        { type: 'VOTE_DECLARE', playerId, willVote: true },
+        { type: 'VOTE_DECLARE', playerId, willVote: false },
+      ];
+    case 'VOTE_TARGET':
+      return state.players
+        .filter((p) => p.alive && p.id !== playerId && p.character !== 'gouverneur')
+        .map((p) => ({ type: 'VOTE_TARGET', playerId, targetId: p.id }));
+    case 'GOUVERNEUR_TIEBREAK': {
+      const tie = state._planche_tie ?? [];
+      return tie.map((targetId) => ({ type: 'GOUVERNEUR_TIEBREAK', playerId, targetId }));
+    }
+  }
+}
