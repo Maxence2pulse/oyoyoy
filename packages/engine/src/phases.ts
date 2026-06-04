@@ -69,9 +69,11 @@ export function advance(state: GameState): GameState {
           if (nav && nav.gold > 1) { s.awaiting = { type: 'NAVIGATEUR_REDRAW', playerId: nav.id }; return s; }
           s._islandStage = 'APPLIED';
         }
-        // Effet applique UNE fois les decisions prises (jamais re-applique : la
-        // re-entree apres un awaiting reprend a APPLIED, mais startNextRound a
-        // deja consomme la phase ; ici on enchaine directement sur NAVIGATION).
+        // Effet applique UNE fois les decisions prises. Jamais re-applique : une
+        // fois en 'APPLIED', on appelle applyRevealedIsland puis enter(NAVIGATION)
+        // dans la meme passe, donc DECOUVERTE n'est plus re-traversee ce tour. Les
+        // re-entrees d'advance apres un awaiting CARTO/NAV reprennent a l'etape
+        // courante (return avant d'atteindre APPLIED), sans re-reveler ni re-appliquer.
         if (s._islandStage === 'APPLIED') {
           applyRevealedIsland(s, s.log); // effet de s.currentIsland
         }
