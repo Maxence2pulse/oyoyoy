@@ -4,7 +4,7 @@
 // Léger flottement d'idle (Animated.loop translateY). Or animé via GoldCounter.
 
 import React, { useEffect, useRef } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { characterName, factionName } from '@oye/client-core';
 import type { PlayerView } from '@oye/server';
 import { characterCard } from '../assets/cards';
@@ -15,9 +15,11 @@ import { GoldCounter } from './GoldCounter';
 interface MyCardProps {
   view: PlayerView;
   width?: number;
+  /** Tap sur la carte → vue zoomée (gérée par le parent). */
+  onPress?: () => void;
 }
 
-export function MyCard({ view, width = 180 }: MyCardProps): React.JSX.Element {
+export function MyCard({ view, width = 180, onPress }: MyCardProps): React.JSX.Element {
   const moi = view.players.find((p) => p.id === view.me);
   const or = moi?.gold ?? 0;
   const orMax = moi?.maxGold ?? 0;
@@ -41,13 +43,15 @@ export function MyCard({ view, width = 180 }: MyCardProps): React.JSX.Element {
   return (
     <View style={styles.wrap}>
       <Animated.View style={{ transform: [{ translateY }] }}>
-        <GameCard source={characterCard(view.myCharacter)} width={width} highlighted />
-        {/* Ruban de faction */}
-        <View style={[styles.ribbon, { backgroundColor: factionColor }]}>
-          <Text style={styles.ribbonText} numberOfLines={1}>
-            {factionName(view.myFaction)}
-          </Text>
-        </View>
+        <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Ma carte">
+          <GameCard source={characterCard(view.myCharacter)} width={width} highlighted />
+          {/* Ruban de faction */}
+          <View style={[styles.ribbon, { backgroundColor: factionColor }]}>
+            <Text style={styles.ribbonText} numberOfLines={1}>
+              {factionName(view.myFaction)}
+            </Text>
+          </View>
+        </Pressable>
       </Animated.View>
 
       <Text style={styles.charName}>{characterName(view.myCharacter)}</Text>
