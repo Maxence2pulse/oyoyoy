@@ -124,6 +124,10 @@ export interface GameState {
   _applyingIsland?: boolean;
   /** Index de scan des fenetres de passifs a l'entree de Navigation (Moine, Marchand). */
   _naviIndex?: number | undefined;
+  /** Etape de resolution de la Carte Ile a la Decouverte (Cartographe -> Navigateur -> effet). */
+  _islandStage?: 'CARTO' | 'NAV' | 'APPLIED' | undefined;
+  /** Candidats d'Ile deja tires ce tour (ordre de tirage), pour le determinisme. */
+  _islandCandidates?: string[] | undefined;
 }
 
 export interface VoteState {
@@ -144,7 +148,9 @@ export type ActionRequest =
   | { type: 'PASSIVE'; playerId: string; offer: PassiveOffer }
   // Passifs de phase (Plan 3c)
   | { type: 'MOINE_GIVE'; playerId: string }
-  | { type: 'DEMOISELLE_STEAL'; playerId: string };
+  | { type: 'DEMOISELLE_STEAL'; playerId: string }
+  | { type: 'CARTOGRAPHE_CHOOSE'; playerId: string; candidates: string[] }
+  | { type: 'NAVIGATEUR_REDRAW'; playerId: string };
 
 /** Une action soumise par un joueur. */
 export type Action =
@@ -178,7 +184,9 @@ export type Action =
   | { type: 'MOINE_GIVE_ACTION'; playerId: string; targetId: string; amount: number }
   | { type: 'MOINE_SKIP'; playerId: string }
   | { type: 'DEMOISELLE_STEAL_ACTION'; playerId: string; fromId: string }
-  | { type: 'DEMOISELLE_DECLINE'; playerId: string };
+  | { type: 'DEMOISELLE_DECLINE'; playerId: string }
+  | { type: 'CARTOGRAPHE_PICK'; playerId: string; islandId: string }
+  | { type: 'NAVIGATEUR_DECISION'; playerId: string; redraw: boolean };
 
 export type GameEvent =
   | { type: 'GAME_CREATED'; round: number }
@@ -210,7 +218,10 @@ export type GameEvent =
   // Passifs (Plan 3b)
   | { type: 'PASSIVE_TRIGGERED'; passive: CharacterId; playerId: string }
   | { type: 'PASSIVE_SKIPPED'; passive: CharacterId; playerId: string }
-  | { type: 'PLAYER_REVIVED'; playerId: string; byPlayerId: string; gold: number };
+  | { type: 'PLAYER_REVIVED'; playerId: string; byPlayerId: string; gold: number }
+  // Passifs de phase (Plan 3c) : revelation d'Ile interactive
+  | { type: 'ISLAND_CHOSEN'; islandId: string; byPlayerId: string }
+  | { type: 'ISLAND_REDRAWN'; islandId: string; byPlayerId: string };
 
 export interface ApplyResult {
   state: GameState;

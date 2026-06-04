@@ -2,7 +2,7 @@
 import { declareVote, castVote, governorTiebreak, isVotableTarget, applyDemoiselleSteal, applyDemoiselleDecline } from './voting.js';
 import { applyAbility, isAbilityAction, enumerateAbilityActions } from './abilities.js';
 import { applyPassive, isPassiveAction, enumeratePassiveActions } from './passives.js';
-import { applyMoine, enumerateMoineActions } from './phase-passives.js';
+import { applyMoine, enumerateMoineActions, applyCartographe, applyNavigateur } from './phase-passives.js';
 import { advance } from './phases.js';
 import type { Action, ApplyResult, GameEvent, GameState } from './types.js';
 
@@ -36,6 +36,12 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
         break;
       case 'DEMOISELLE_DECLINE':
         events.push(...applyDemoiselleDecline(s, action.playerId));
+        break;
+      case 'CARTOGRAPHE_PICK':
+        events.push(...applyCartographe(s, action.playerId, action.islandId));
+        break;
+      case 'NAVIGATEUR_DECISION':
+        events.push(...applyNavigateur(s, action.playerId, action.redraw));
         break;
     }
   }
@@ -89,5 +95,12 @@ export function enumerateLegalActions(state: GameState, playerId: string): Actio
       }
       return acts;
     }
+    case 'CARTOGRAPHE_CHOOSE':
+      return a.candidates.map((islandId) => ({ type: 'CARTOGRAPHE_PICK' as const, playerId: a.playerId, islandId }));
+    case 'NAVIGATEUR_REDRAW':
+      return [
+        { type: 'NAVIGATEUR_DECISION', playerId: a.playerId, redraw: false },
+        { type: 'NAVIGATEUR_DECISION', playerId: a.playerId, redraw: true },
+      ];
   }
 }

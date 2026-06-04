@@ -17,7 +17,7 @@ function gs(players: PlayerState[]): GameState {
     phase: 'DECOUVERTE',
     round: 2,
     awaiting: null,
-    currentIsland: 'coffre_tresor', // ile quelconque, effet non pertinent ici
+    currentIsland: 'ile_deserte', // ile sans effet : la sous-machine DECOUVERTE l'applique (no-op)
     vote: null,
     winner: null,
     rngSeed: 1,
@@ -110,7 +110,9 @@ describe('Mendiante — passif entree Navigation', () => {
     const autre = P('a1', 'flibustier', 5);
     const gouverneur = P('g1', 'gouverneur', 10, 10);
     const s = gs([mendiante, autre, gouverneur]);
-    s.islandMods = { ...defaultIslandMods(), skipNavigation: true };
+    // L'effet differe de Vents contraires est applique par la sous-machine
+    // DECOUVERTE (pose skipNavigation), AVANT la porte de gain Mendiante.
+    s.currentIsland = 'vents_contraires';
 
     const s2 = advance(s);
 

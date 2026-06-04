@@ -1,6 +1,9 @@
 // packages/engine/src/phase-passives.ts
+import { ISLANDS } from '@oye/content';
 import type { GameState, GameEvent, ActionRequest, Action } from './types.js';
-import { changeGold } from './gold.js';
+import { changeGold, defaultIslandMods } from './gold.js';
+import { createRng, roundSeed, ISLAND_SALT } from './rng.js';
+import { applyIslandEffect } from './island-effects.js';
 
 /**
  * Effets deterministes appliques a l'ENTREE de la Phase Navigation, avant l'appel
@@ -92,5 +95,95 @@ export function applyMoine(s: GameState, action: Action): GameEvent[] {
     events.push({ type: 'PASSIVE_TRIGGERED', passive: 'moine', playerId: moine.id });
   }
   finishNavigationWindow(s);
+  return events;
+}
+
+// ---------------------------------------------------------------------------
+// Cartographe + Navigateur : revelation d'Ile interactive (effet differe)
+// ---------------------------------------------------------------------------
+//
+// La revelation primaire (1er tirage RNG) est faite par `revealPrimaryIsland`
+// dans phases.ts. Les candidats supplementaires (2e candidat du Cartographe,
+// re-tirage du Navigateur) sont des tirages SUIVANTS du MEME flux RNG du tour
+// (`roundSeed(rngSeed, round, ISLAND_SALT)`). Comme `applyAction` clone l'etat
+// a chaque action (frontiere `awaiting`), on ne peut pas conserver l'objet Rng :
+// on le recree et on REJOUE `_islandCandidates.length` tirages deja consommes
+// pour repositionner le flux, puis on tire le suivant. C'est donc deterministe
+// et reproductible a travers les `awaiting`.
+
+/** Tire un nouveau candidat d'Ile distinct des deja-tires, de maniere deterministe. */
+function drawCandidate(s: GameState): string {
+  const drawn = s._islandCandidates ?? [];
+  const rng = createRng(roundSeed(s.rngSeed, s.round, ISLAND_SALT));
+  // Rejouer les tirages deja consommes pour avancer le flux RNG au bon point.
+  for (let k = 0; k < drawn.length; k++) rng.int(ISLANDS.length);
+  // Tirer jusqu'a obtenir un id non deja present (borne de securite).
+  for (let guard = 0; guard < 100; guard++) {
+    const id = ISLANDS[rng.int(ISLANDS.length)]!.id;
+    if (!drawn.includes(id)) return id;
+  }
+  return ISLANDS[0]!.id;
+}
+
+/**
+ * Etape Cartographe : garantit qu'un 2e candidat distinct est tire et persiste,
+ * puis renvoie la requete de choix (2 candidats). Renvoie null sans Cartographe.
+ */
+export function ensureCartoChoice(
+  s: GameState,
+): { type: 'CARTOGRAPHE_CHOOSE'; playerId: string; candidates: string[] } | null {
+  const carto = s.players.find((p) => p.alive && p.character === 'cartographe');
+  if (!carto) return null;
+  s._islandCandidates ??= s.currentIsland ? [s.currentIsland] : [];
+  if (s._islandCandidates.length < 2) {
+    s._islandCandidates.push(drawCandidate(s));
+  }
+  return { type: 'CARTOGRAPHE_CHOOSE', playerId: carto.id, candidates: [...s._islandCandidates] };
+}
+
+/**
+ * Applique l'effet de l'Ile courante (reinitialise islandMods puis effet).
+ * Appelee UNE seule fois par tour, quand `_islandStage === 'APPLIED'`.
+ */
+export function applyRevealedIsland(s: GameState, events: GameEvent[]): void {
+  s.islandMods = defaultIslandMods();
+  applyIslandEffect(s, s.currentIsland!, events);
+}
+
+/** Applique le choix du Cartographe : valide l'id, pose currentIsland, passe en NAV. */
+export function applyCartographe(s: GameState, playerId: string, islandId: string): GameEvent[] {
+  const req = s.awaiting;
+  if (!req || req.type !== 'CARTOGRAPHE_CHOOSE' || req.playerId !== playerId) {
+    throw new Error('Choix Cartographe inattendu');
+  }
+  if (!req.candidates.includes(islandId)) throw new Error('Carte choisie hors candidats');
+  s.currentIsland = islandId;
+  s._islandStage = 'NAV';
+  s.awaiting = null;
+  return [{ type: 'ISLAND_CHOSEN', islandId, byPlayerId: playerId }];
+}
+
+/**
+ * Applique la decision du Navigateur : s'il re-tire (redraw), il paie 1 or
+ * (NEUTRAL, ne peut le tuer car gold>1 garanti) et tire un nouveau candidat ;
+ * sinon l'Ile courante est conservee. Passe ensuite en APPLIED.
+ */
+export function applyNavigateur(s: GameState, playerId: string, redraw: boolean): GameEvent[] {
+  const req = s.awaiting;
+  if (!req || req.type !== 'NAVIGATEUR_REDRAW' || req.playerId !== playerId) {
+    throw new Error('Decision Navigateur inattendue');
+  }
+  const nav = s.players.find((p) => p.id === playerId)!;
+  const events: GameEvent[] = [];
+  if (redraw) {
+    if (nav.gold <= 1) throw new Error('Or insuffisant pour re-tirer (Navigateur)');
+    changeGold(s, nav, -1, events, 'NEUTRAL');
+    const fresh = drawCandidate(s);
+    s._islandCandidates = [...(s._islandCandidates ?? []), fresh];
+    s.currentIsland = fresh;
+    events.push({ type: 'ISLAND_REDRAWN', islandId: fresh, byPlayerId: playerId });
+  }
+  s._islandStage = 'APPLIED';
+  s.awaiting = null;
   return events;
 }

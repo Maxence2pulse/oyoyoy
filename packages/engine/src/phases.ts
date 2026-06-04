@@ -3,10 +3,14 @@ import { ISLANDS, DAY_CALL_ORDER, NIGHT_CALL_ORDER } from '@oye/content';
 import { createRng, roundSeed, ISLAND_SALT, CUISTOT_SALT } from './rng.js';
 import { deriveWinner } from './victory.js';
 import { openVote, resolveVoteIfReady } from './voting.js';
-import { applyIslandEffect } from './island-effects.js';
 import { defaultIslandMods } from './gold.js';
 import { drainInterrupts } from './passives.js';
-import { applyNavigationStartGains, scanNavigationWindows } from './phase-passives.js';
+import {
+  applyNavigationStartGains,
+  scanNavigationWindows,
+  ensureCartoChoice,
+  applyRevealedIsland,
+} from './phase-passives.js';
 import type { GameState, GameEvent, ActionRequest } from './types.js';
 import type { CharacterId } from '@oye/content';
 
@@ -40,13 +44,39 @@ export function advance(state: GameState): GameState {
 
     switch (s.phase) {
       case 'DECOUVERTE': {
-        // L'ile du tour est tiree a l'ouverture du tour (startNextRound pour les
-        // tours >=2, et ce cas DECOUVERTE pour le tour 1 via la garde
-        // currentIsland===null), afin qu'advance s'arrete sur la Decouverte pour
-        // que les joueurs voient la carte avant la Navigation.
-        if (s.currentIsland === null) drawIsland(s);
+        // Revelation interactive de la Carte Ile (effet differe). Sous-machine :
+        //   reveal (candidat primaire, SANS effet) -> CARTO (Cartographe choisit
+        //   1 parmi 2) -> NAV (Navigateur re-tire payant) -> APPLIED (effet) ->
+        //   gains de debut de Navigation -> NAVIGATION.
+        // La revelation est faite a l'ouverture du tour (startNextRound pour les
+        // tours >=2, ce cas pour le tour 1 via currentIsland===null), afin
+        // qu'advance s'arrete sur la Decouverte pour que les joueurs voient la
+        // carte avant la Navigation.
+        if (s.currentIsland === null) revealPrimaryIsland(s);
+        s._islandStage ??= 'CARTO';
+        // Etape Cartographe : tire un 2e candidat et laisse choisir.
+        if (s._islandStage === 'CARTO') {
+          const carto = s.players.find((p) => p.alive && p.character === 'cartographe');
+          if (carto) {
+            const req = ensureCartoChoice(s); // tire le 2e candidat si besoin
+            if (req) { s.awaiting = req; return s; }
+          }
+          s._islandStage = 'NAV';
+        }
+        // Etape Navigateur : re-tirage payant AVANT l'application de l'effet.
+        if (s._islandStage === 'NAV') {
+          const nav = s.players.find((p) => p.alive && p.character === 'navigateur');
+          if (nav && nav.gold > 1) { s.awaiting = { type: 'NAVIGATEUR_REDRAW', playerId: nav.id }; return s; }
+          s._islandStage = 'APPLIED';
+        }
+        // Effet applique UNE fois les decisions prises (jamais re-applique : la
+        // re-entree apres un awaiting reprend a APPLIED, mais startNextRound a
+        // deja consomme la phase ; ici on enchaine directement sur NAVIGATION).
+        if (s._islandStage === 'APPLIED') {
+          applyRevealedIsland(s, s.log); // effet de s.currentIsland
+        }
         // Gains de debut de Navigation (Mendiante) — sautes si la Navigation
-        // n'a pas lieu ce tour (Vents contraires).
+        // n'a pas lieu ce tour (Vents contraires, connu APRES l'effet).
         if (!s.islandMods?.skipNavigation) applyNavigationStartGains(s, s.log);
         enter(s, 'NAVIGATION');
         break;
@@ -144,6 +174,8 @@ function startNextRound(s: GameState): void {
   s._plancheCount = 0;
   s._callIndex = 0;
   s._naviIndex = undefined;
+  s._islandStage = undefined;
+  s._islandCandidates = undefined;
   s.cuistotRoll = undefined;
   s.pendingInterrupts = [];
   for (const p of s.players) {
@@ -155,18 +187,25 @@ function startNextRound(s: GameState): void {
   s._protectionUsed = false;
   s.islandMods = defaultIslandMods();
   enter(s, 'DECOUVERTE');
-  // Le nouveau tour tire immediatement sa Carte Ile.
-  drawIsland(s);
+  // Le nouveau tour revele immediatement sa Carte Ile (candidat primaire, SANS
+  // effet : l'effet est differe apres les decisions Cartographe/Navigateur).
+  revealPrimaryIsland(s);
 }
 
-function drawIsland(s: GameState): void {
+/**
+ * Tire le candidat primaire (1er tirage RNG du tour, INCHANGE par rapport a
+ * l'ancien drawIsland) et pose currentIsland SANS appliquer l'effet. Initialise
+ * la sous-machine de revelation interactive (`_islandStage='CARTO'`).
+ */
+function revealPrimaryIsland(s: GameState): void {
   const rng = createRng(roundSeed(s.rngSeed, s.round, ISLAND_SALT));
   const idx = rng.int(ISLANDS.length);
   const island = ISLANDS[idx]!;
   s.currentIsland = island.id;
+  s._islandCandidates = [island.id];
   s.islandMods = defaultIslandMods();
+  s._islandStage = 'CARTO';
   s.log.push({ type: 'ISLAND_DRAWN', islandId: island.id });
-  applyIslandEffect(s, island.id, s.log);
 }
 
 function clone(state: GameState): GameState {

@@ -27,7 +27,7 @@ function gs(players: PlayerState[]): GameState {
     phase: 'DECOUVERTE',
     round: 2,
     awaiting: null,
-    currentIsland: 'coffre_tresor', // effet non pertinent ici
+    currentIsland: 'ile_deserte', // ile sans effet : la sous-machine DECOUVERTE l'applique (no-op)
     vote: null,
     winner: null,
     rngSeed: 1,
