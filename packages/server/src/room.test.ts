@@ -115,23 +115,26 @@ describe('GameRoom — start (cas 2)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Cas 3 — start avec < 7 joueurs → doit lever
+// Cas 3 — start avec < 7 joueurs → complète par des bots jusqu'à 7 (Task 3).
+// (Anciennement : levait une erreur ; le remplissage par bots est maintenant
+//  branché, cf. session.test.ts pour les invariants de jeu.)
 // ---------------------------------------------------------------------------
 
-describe('GameRoom — start avec <7 joueurs (cas 3)', () => {
-  it.each([0, 1, 3, 6])('%i joueurs → start lève une erreur', (n) => {
+describe('GameRoom — start complète par bots (cas 3)', () => {
+  it.each([0, 1, 3, 6])('%i humains → complété à 7 sièges, démarre', (n) => {
     const room = makeRoom(n);
-    expect(() => room.start(1)).toThrow();
+    room.start(1);
+    expect(room.seatIds()).toHaveLength(7);
+    expect(['PLAYING', 'ENDED']).toContain(room.getPhase());
   });
 
-  it('start ne change pas la phase si elle lève', () => {
-    const room = makeRoom(6);
-    try {
-      room.start(1);
-    } catch {
-      /* attendu */
-    }
+  it('start lève si effectif cible hors bornes (7..26)', () => {
+    const room = makeRoom(1);
+    expect(() => room.start(1, { fillTo: 6 })).toThrow(/Effectif cible invalide/);
     expect(room.getPhase()).toBe<RoomPhase>('LOBBY');
+    const big = makeRoom(1);
+    expect(() => big.start(1, { fillTo: 27 })).toThrow(/Effectif cible invalide/);
+    expect(big.getPhase()).toBe<RoomPhase>('LOBBY');
   });
 
   it('start lève si déjà PLAYING', () => {
