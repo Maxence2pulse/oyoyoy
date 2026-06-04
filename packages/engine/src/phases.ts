@@ -6,7 +6,7 @@ import { openVote, resolveVoteIfReady } from './voting.js';
 import { applyIslandEffect } from './island-effects.js';
 import { defaultIslandMods } from './gold.js';
 import { drainInterrupts } from './passives.js';
-import { applyNavigationStartGains } from './phase-passives.js';
+import { applyNavigationStartGains, scanNavigationWindows } from './phase-passives.js';
 import type { GameState, GameEvent, ActionRequest } from './types.js';
 import type { CharacterId } from '@oye/content';
 
@@ -52,10 +52,16 @@ export function advance(state: GameState): GameState {
         break;
       }
       case 'NAVIGATION': {
-        if (s.islandMods?.skipNavigation) { s._callIndex = 0; enter(s, 'NUIT'); break; }
+        if (s.islandMods?.skipNavigation) { s._callIndex = 0; s._naviIndex = undefined; enter(s, 'NUIT'); break; }
+        // Fenetres de passifs (Moine, Marchand) AVANT l'appel du Jour. Le scan
+        // des fenetres (_naviIndex) est independant du scan d'appel (_callIndex).
+        // scanNavigationWindows renvoie null une fois les fenetres epuisees.
+        const win = scanNavigationWindows(s);
+        if (win) { s.awaiting = win; return s; }
         const next = scanCallOrder(s, DAY_CALL_ORDER);
         if (next) { s.awaiting = next; return s; }
         s._callIndex = 0;
+        s._naviIndex = undefined;
         enter(s, 'NUIT');
         break;
       }
@@ -137,6 +143,7 @@ function startNextRound(s: GameState): void {
   s._planche_tie = undefined;
   s._plancheCount = 0;
   s._callIndex = 0;
+  s._naviIndex = undefined;
   s.cuistotRoll = undefined;
   s.pendingInterrupts = [];
   for (const p of s.players) {

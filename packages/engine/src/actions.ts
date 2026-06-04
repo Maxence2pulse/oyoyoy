@@ -2,6 +2,7 @@
 import { declareVote, castVote, governorTiebreak, isVotableTarget } from './voting.js';
 import { applyAbility, isAbilityAction, enumerateAbilityActions } from './abilities.js';
 import { applyPassive, isPassiveAction, enumeratePassiveActions } from './passives.js';
+import { applyMoine, enumerateMoineActions } from './phase-passives.js';
 import { advance } from './phases.js';
 import type { Action, ApplyResult, GameEvent, GameState } from './types.js';
 
@@ -15,6 +16,8 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
 
   if (isPassiveAction(action)) {
     events.push(...applyPassive(s, action));
+  } else if (isPhasePassiveAction(action)) {
+    events.push(...applyMoine(s, action));
   } else if (isAbilityAction(action)) {
     events.push(...applyAbility(s, action));
   } else {
@@ -36,12 +39,18 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
   return { state: advanced, events };
 }
 
+/** Vrai pour les actions des fenetres de passifs de phase (Moine ; futurs Marchand...). */
+function isPhasePassiveAction(action: Action): boolean {
+  return action.type === 'MOINE_SKIP' || action.type === 'MOINE_GIVE_ACTION';
+}
+
 /** Enumere les actions legales d'un joueur donne dans l'etat courant (pour l'IA et les tests). */
 export function enumerateLegalActions(state: GameState, playerId: string): Action[] {
   const a = state.awaiting;
   if (!a || a.playerId !== playerId) return [];
   if (a.type === 'ABILITY') return enumerateAbilityActions(state);
   if (a.type === 'PASSIVE') return enumeratePassiveActions(state);
+  if (a.type === 'MOINE_GIVE') return enumerateMoineActions(state);
 
   switch (a.type) {
     case 'VOTE_DECLARE': {

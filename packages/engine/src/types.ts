@@ -122,6 +122,8 @@ export interface GameState {
   pendingInterrupts?: PassiveOffer[];
   /** Vrai pendant l'application d'un effet de Carte Ile (gele le hook Banquier). */
   _applyingIsland?: boolean;
+  /** Index de scan des fenetres de passifs a l'entree de Navigation (Moine, Marchand). */
+  _naviIndex?: number | undefined;
 }
 
 export interface VoteState {
@@ -139,7 +141,9 @@ export type ActionRequest =
   | { type: 'VOTE_DECLARE'; playerId: string }
   | { type: 'VOTE_TARGET'; playerId: string }
   | { type: 'GOUVERNEUR_TIEBREAK'; playerId: string }
-  | { type: 'PASSIVE'; playerId: string; offer: PassiveOffer };
+  | { type: 'PASSIVE'; playerId: string; offer: PassiveOffer }
+  // Passifs de phase (Plan 3c)
+  | { type: 'MOINE_GIVE'; playerId: string };
 
 /** Une action soumise par un joueur. */
 export type Action =
@@ -168,7 +172,10 @@ export type Action =
   | { type: 'CAPITAINE_TAKE'; playerId: string; killerId: string }
   | { type: 'MAITRE_POUDRE_SPEND'; playerId: string; victimId: string; amount: number }
   | { type: 'GARDIEN_ANCRE_ABSORB'; playerId: string; victimId: string }
-  | { type: 'BANQUIER_GAIN'; playerId: string };
+  | { type: 'BANQUIER_GAIN'; playerId: string }
+  // Passifs de phase (Plan 3c)
+  | { type: 'MOINE_GIVE_ACTION'; playerId: string; targetId: string; amount: number }
+  | { type: 'MOINE_SKIP'; playerId: string };
 
 export type GameEvent =
   | { type: 'GAME_CREATED'; round: number }
