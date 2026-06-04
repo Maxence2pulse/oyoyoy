@@ -150,7 +150,9 @@ function scanCallOrder(s: GameState, order: readonly CharacterId[]): ActionReque
   s._callIndex ??= 0;
   while (s._callIndex < order.length) {
     const charId = order[s._callIndex]!;
-    const holder = s.players.find((p) => p.alive && p.character === charId);
+    // Le porteur est le vivant dont le perso PRIMAIRE ou HERITE (Heritage Maudit)
+    // correspond ; ainsi le perso offensif defunt est appele via son receveur.
+    const holder = s.players.find((p) => p.alive && (p.character === charId || (p.inheritedCharacters?.includes(charId) ?? false)));
     if (!holder || holder.asleep) { s._callIndex++; continue; }
     if (charId === 'cuistot' && s.cuistotRoll === undefined) {
       const rng = createRng(roundSeed(s.rngSeed, s.round, CUISTOT_SALT));

@@ -20,7 +20,9 @@ export type PassiveOffer =
   | { kind: 'MAITRE_POUDRE'; playerId: string; victimId: string }
   // `lethal` est informatif (UI/debug) : l'absorption decide resurrection vs restauration sur l'etat vivant courant.
   | { kind: 'GARDIEN_ANCRE'; playerId: string; victimId: string; amount: number; preGold: number; lethal: boolean }
-  | { kind: 'BANQUIER'; playerId: string; neighborId: string };
+  | { kind: 'BANQUIER'; playerId: string; neighborId: string }
+  // Heritage Maudit : `playerId` = le mort qui legue ; `character` = le perso offensif a leguer.
+  | { kind: 'HERITAGE'; playerId: string; character: CharacterId };
 
 export interface IslandMods {
   /** Bonus additif applique a chaque GAIN d'or ce tour (Corne d'abondance). */
@@ -75,6 +77,10 @@ export interface PlayerState {
   forcedVoteTarget?: string | null;
   /** Protege ce tour par le Cache-Sang (id du protecteur), ou null. Reset chaque tour. */
   protectedBy?: string | null;
+  /** Personnages offensifs herites (Heritage Maudit) : le porteur est appele pour
+   *  chacun en plus de son perso primaire. NON reinitialise chaque tour ; non
+   *  affecte par les echanges de Carte Personnage. */
+  inheritedCharacters?: CharacterId[];
 }
 
 export interface GameConfig {
@@ -130,6 +136,8 @@ export interface GameState {
   _islandCandidates?: string[] | undefined;
   /** Offre du Marchand en attente de reponse de la cible. */
   _marchandOffer?: { marchandId: string; targetId: string; amount: number };
+  /** Ordre chronologique des morts (ids), pour le « dernier mort ». */
+  deathOrder?: string[];
 }
 
 export interface VoteState {
@@ -184,6 +192,9 @@ export type Action =
   | { type: 'MAITRE_POUDRE_SPEND'; playerId: string; victimId: string; amount: number }
   | { type: 'GARDIEN_ANCRE_ABSORB'; playerId: string; victimId: string }
   | { type: 'BANQUIER_GAIN'; playerId: string }
+  // Heritage Maudit (Plan 3d) : le mort legue (ou non) son perso offensif a un vivant.
+  | { type: 'HERITAGE_BEQUEST'; playerId: string; character: CharacterId; receiverId: string }
+  | { type: 'HERITAGE_SKIP'; playerId: string; character: CharacterId }
   // Passifs de phase (Plan 3c)
   | { type: 'MOINE_GIVE_ACTION'; playerId: string; targetId: string; amount: number }
   | { type: 'MOINE_SKIP'; playerId: string }
@@ -226,6 +237,8 @@ export type GameEvent =
   | { type: 'PASSIVE_TRIGGERED'; passive: CharacterId; playerId: string }
   | { type: 'PASSIVE_SKIPPED'; passive: CharacterId; playerId: string }
   | { type: 'PLAYER_REVIVED'; playerId: string; byPlayerId: string; gold: number }
+  // Heritage Maudit (Plan 3d)
+  | { type: 'HERITAGE_BEQUEATHED'; fromId: string; toId: string; character: CharacterId }
   // Passifs de phase (Plan 3c) : revelation d'Ile interactive
   | { type: 'ISLAND_CHOSEN'; islandId: string; byPlayerId: string }
   | { type: 'ISLAND_REDRAWN'; islandId: string; byPlayerId: string }

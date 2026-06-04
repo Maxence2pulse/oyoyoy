@@ -1,12 +1,14 @@
 // packages/engine/src/passives.ts
 import type { Action, GameState, GameEvent, PassiveOffer, DeathCause, PlayerState } from './types.js';
 import type { CharacterId } from '@oye/content';
+import { OFFENSIVE_IDS } from '@oye/content';
 import { changeGold } from './gold.js';
 import { neighbors } from './board.js';
 
 const PASSIVE_ACTION_TYPES = new Set<Action['type']>([
   'PASSIVE_SKIP', 'PIRATE_VENGEUR_STRIKE', 'ANGE_GARDIEN_REVIVE',
   'CAPITAINE_TAKE', 'MAITRE_POUDRE_SPEND', 'GARDIEN_ANCRE_ABSORB', 'BANQUIER_GAIN',
+  'HERITAGE_BEQUEST', 'HERITAGE_SKIP',
 ]);
 
 export function isPassiveAction(action: Action): boolean {
@@ -22,6 +24,9 @@ const livingHolder = (s: GameState, id: string): PlayerState | undefined =>
  * deterministes (Croque-Mort).
  */
 export function onDeath(s: GameState, deadId: string, cause: DeathCause, events: GameEvent[]): void {
+  // Ordre chronologique des morts (pour le « dernier mort » de l'Equipage Maudit).
+  s.deathOrder ??= [];
+  s.deathOrder.push(deadId);
   // Croque-Mort : chaque porteur vivant (≠ le mort) gagne +1 or sur mort par 0 or.
   if (cause === 'ZERO_GOLD') {
     for (const cm of s.players.filter((p) => p.alive && p.character === 'croque_mort' && p.id !== deadId)) {
@@ -40,6 +45,15 @@ export function onDeath(s: GameState, deadId: string, cause: DeathCause, events:
   if (cause === 'ZERO_GOLD' && dead && dead.character !== 'gouverneur') {
     for (const ag of s.players.filter((p) => p.alive && p.character === 'ange_gardien' && p.id !== deadId && p.gold >= 4)) {
       s.pendingInterrupts.push({ kind: 'ANGE_GARDIEN', playerId: ag.id, deadId });
+    }
+  }
+  // Heritage Maudit : un perso offensif mort legue sa Carte (apres l'Ange Gardien,
+  // pour qu'une resurrection annule le besoin de legs). On legue le perso primaire
+  // s'il est offensif, ET chaque perso offensif herite detenu.
+  if (dead) {
+    const offensiveHeld = [dead.character, ...(dead.inheritedCharacters ?? [])].filter((c) => OFFENSIVE_IDS.has(c));
+    for (const offChar of offensiveHeld) {
+      s.pendingInterrupts.push({ kind: 'HERITAGE', playerId: dead.id, character: offChar });
     }
   }
 }
@@ -131,6 +145,11 @@ export function offerValid(s: GameState, offer: PassiveOffer): boolean {
       // Tient si le Banquier vit et n'a pas deja opte (vote encore disponible) ce tour.
       return !!b && b.alive && !b.cannotVote;
     }
+    case 'HERITAGE': {
+      const dead = s.players.find((p) => p.id === offer.playerId);
+      // Tient si le mort est toujours mort (non ressuscite) et qu'il existe un receveur vivant.
+      return !!dead && !dead.alive && s.players.some((p) => p.alive && p.id !== offer.playerId);
+    }
     // Tous les kinds sont traites : ce defaut n'est jamais atteint (exhaustivite).
     default:
       return false;
@@ -146,6 +165,7 @@ function passiveCharacter(offer: PassiveOffer): CharacterId {
     case 'MAITRE_POUDRE': return 'maitre_poudre';
     case 'GARDIEN_ANCRE': return 'gardien_ancre';
     case 'BANQUIER': return 'banquier';
+    case 'HERITAGE': return offer.character;
   }
 }
 
@@ -256,6 +276,18 @@ export function applyPassive(s: GameState, action: Action): GameEvent[] {
       events.push({ type: 'PASSIVE_TRIGGERED', passive: 'banquier', playerId: b.id });
       return events;
     }
+    case 'HERITAGE_SKIP':
+      // Capacite perdue : rien (l'offre est depilee par le socle applyPassive).
+      return events;
+    case 'HERITAGE_BEQUEST': {
+      const receiver = s.players.find((p) => p.id === action.receiverId);
+      if (!receiver || !receiver.alive) throw new Error('Receveur invalide (Heritage)');
+      if (receiver.id === offer.playerId) throw new Error('Le mort ne se legue pas a lui-meme');
+      receiver.inheritedCharacters ??= [];
+      if (!receiver.inheritedCharacters.includes(action.character)) receiver.inheritedCharacters.push(action.character);
+      events.push({ type: 'HERITAGE_BEQUEATHED', fromId: offer.playerId, toId: receiver.id, character: action.character });
+      return events;
+    }
     default:
       throw new Error(`Action passive non geree: ${action.type}`);
   }
@@ -291,6 +323,13 @@ export function enumeratePassiveActions(s: GameState): Action[] {
   }
   if (offer.kind === 'BANQUIER') {
     actions.push({ type: 'BANQUIER_GAIN', playerId: me });
+  }
+  if (offer.kind === 'HERITAGE') {
+    // Le mort (me) choisit le receveur parmi les vivants (≠ lui), ou passe (legs perdu).
+    actions.push({ type: 'HERITAGE_SKIP', playerId: me, character: offer.character });
+    for (const r of s.players.filter((p) => p.alive && p.id !== me)) {
+      actions.push({ type: 'HERITAGE_BEQUEST', playerId: me, character: offer.character, receiverId: r.id });
+    }
   }
   return actions;
 }

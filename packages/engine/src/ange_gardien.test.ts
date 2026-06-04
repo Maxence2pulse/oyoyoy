@@ -114,8 +114,11 @@ describe('Ange Gardien', () => {
 
     expect(s.pendingInterrupts ?? []).not.toContainEqual({ kind: 'ANGE_GARDIEN', playerId: 'ange', deadId: 'cible' });
 
+    // Aucune offre Ange Gardien drainee (la cible est un Flibustier offensif : une
+    // offre HERITAGE legitime peut etre posee, mais jamais une ANGE_GARDIEN ici).
     const advanced = advance(s);
-    expect(advanced.awaiting).toBeNull();
+    const offerKind = advanced.awaiting?.type === 'PASSIVE' ? advanced.awaiting.offer.kind : undefined;
+    expect(offerKind).not.toBe('ANGE_GARDIEN');
   });
 
   it('5. mort du Gouverneur -> aucune offre', () => {
@@ -142,8 +145,11 @@ describe('Ange Gardien', () => {
     expect(cible.alive).toBe(false);
     expect(s.pendingInterrupts ?? []).not.toContainEqual({ kind: 'ANGE_GARDIEN', playerId: 'ange', deadId: 'cible' });
 
+    // Ange non solvable : pas d'offre Ange Gardien (une offre HERITAGE legitime peut
+    // apparaitre car la cible est un Flibustier offensif).
     const advanced = advance(s);
-    expect(advanced.awaiting).toBeNull();
+    const offerKind = advanced.awaiting?.type === 'PASSIVE' ? advanced.awaiting.offer.kind : undefined;
+    expect(offerKind).not.toBe('ANGE_GARDIEN');
   });
 
   it('7. PASSIVE_SKIP -> le mort reste mort', () => {
