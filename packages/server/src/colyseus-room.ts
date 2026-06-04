@@ -58,9 +58,13 @@ export class OyeRoom extends Room {
     }
   }
 
-  /** Démarrage de la partie par un client : délègue au cœur, rediffuse les vues. */
+  /** Démarrage de la partie par un client : délègue au cœur, rediffuse les vues.
+   *  Sans graine fournie, on en tire une ALEATOIRE (sinon la distribution des
+   *  roles/factions serait identique a chaque partie). `opts.seed` reste accepte
+   *  pour des parties reproductibles (tests/replays). Math.random() est ici cote
+   *  transport, pas dans le moteur deterministe. */
   protected handleStart(_client: Client, opts: StartOpts): void {
-    const seed = opts.seed ?? 1;
+    const seed = opts.seed ?? Math.floor(Math.random() * 0x7fffffff);
     const startOpts = opts.fillTo !== undefined ? { fillTo: opts.fillTo } : {};
     this.game.start(seed, startOpts);
     this.broadcastViews();
