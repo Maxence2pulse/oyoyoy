@@ -9,9 +9,11 @@
 import React from 'react';
 import { SafeAreaView, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useGame } from './src/net/useGame';
 import { LobbyScreen } from './src/screens/LobbyScreen';
 import { GameScreen } from './src/screens/GameScreen';
+import { COLORS } from './src/theme';
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -24,7 +26,7 @@ import { GameScreen } from './src/screens/GameScreen';
  */
 const DEFAULT_SERVER_URL = 'ws://localhost:2567';
 
-/** Pseudo par défaut (à terme saisie dans LobbyScreen). */
+/** Pseudo par défaut (fixé pour l'instant). */
 const DEFAULT_NAME = 'Joueur';
 
 // ---------------------------------------------------------------------------
@@ -35,22 +37,22 @@ export default function App(): React.JSX.Element {
   const { state, send, connected } = useGame(DEFAULT_SERVER_URL, DEFAULT_NAME);
 
   return (
-    <SafeAreaView style={styles.conteneur}>
-      <StatusBar style="light" />
+    <LinearGradient colors={[COLORS.bgTop, COLORS.bgBottom]} style={styles.gradient}>
+      <SafeAreaView style={styles.safe}>
+        <StatusBar style="light" />
 
-      {state.view !== null ? (
-        // Partie en cours → écran de jeu.
-        <GameScreen view={state.view} send={send} />
-      ) : (
-        // Lobby / en attente de partie.
-        <LobbyScreen
-          view={null}
-          lastError={state.lastError}
-          connected={connected}
-          send={send}
-        />
-      )}
-    </SafeAreaView>
+        {state.view !== null ? (
+          <GameScreen view={state.view} send={send} />
+        ) : (
+          <LobbyScreen
+            view={null}
+            lastError={state.lastError}
+            connected={connected}
+            send={send}
+          />
+        )}
+      </SafeAreaView>
+    </LinearGradient>
   );
 }
 
@@ -59,8 +61,10 @@ export default function App(): React.JSX.Element {
 // ---------------------------------------------------------------------------
 
 const styles = StyleSheet.create({
-  conteneur: {
+  gradient: {
     flex: 1,
-    backgroundColor: '#1a1a2e',
+  },
+  safe: {
+    flex: 1,
   },
 });

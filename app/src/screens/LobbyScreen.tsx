@@ -1,19 +1,16 @@
-// LobbyScreen.tsx — Écran de lobby : connexion, joueurs présents, démarrage.
+// LobbyScreen.tsx — Lobby : titre héroïque, statut, joueurs présents, démarrage.
 //
-// Affiché tant qu'aucune vue de partie n'est reçue (state.view === null).
-// Permet de démarrer la partie avec un remplissage de bots (fillTo).
+// Affiché tant qu'aucune vue de partie n'existe (state.view === null). Démarre
+// avec remplissage de bots (fillTo=7). Le pseudo est fixé en amont (App.tsx).
 
-import React, { useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import type { ClientMessage } from '@oye/client-core';
 import type { PlayerView } from '@oye/server';
+import { CARD_BACK } from '../assets/cards';
+import { GameCard } from '../components/GameCard';
+import { COLORS, RADIUS } from '../theme';
 
 interface LobbyScreenProps {
   view: PlayerView | null;
@@ -22,248 +19,231 @@ interface LobbyScreenProps {
   send: (msg: ClientMessage) => void;
 }
 
+type StatusKind = 'on' | 'connecting' | 'error';
+
+function StatusPill({ connected, error }: { connected: boolean; error: boolean }): React.JSX.Element {
+  const kind: StatusKind = error ? 'error' : connected ? 'on' : 'connecting';
+  const label = kind === 'on' ? 'Connecté' : kind === 'error' ? 'Erreur' : 'Connexion…';
+  const dotColor =
+    kind === 'on' ? COLORS.success : kind === 'error' ? COLORS.dangerBright : COLORS.gold;
+
+  // Pulsation du point quand on se connecte.
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (kind !== 'connecting') return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 600, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 600, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [kind, pulse]);
+  const dotOpacity = kind === 'connecting' ? pulse.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) : 1;
+
+  return (
+    <View style={styles.pill}>
+      <Animated.View style={[styles.dot, { backgroundColor: dotColor, opacity: dotOpacity }]} />
+      <Text style={styles.pillText}>{label}</Text>
+    </View>
+  );
+}
+
+function StartButton({ disabled, onPress }: { disabled: boolean; onPress: () => void }): React.JSX.Element {
+  const scale = useRef(new Animated.Value(1)).current;
+  const press = (to: number): void => {
+    Animated.spring(scale, { toValue: to, useNativeDriver: true, speed: 50, bounciness: 6 }).start();
+  };
+  return (
+    <Animated.View style={[styles.startWrap, { transform: [{ scale }] }, disabled && styles.startDisabled]}>
+      <Pressable
+        onPress={onPress}
+        onPressIn={() => !disabled && press(0.96)}
+        onPressOut={() => press(1)}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel="Démarrer la partie"
+      >
+        <LinearGradient
+          colors={['#f4d03f', '#e0b04a', '#b88a2e']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={styles.start}
+        >
+          <Text style={styles.startText}>Démarrer la partie</Text>
+        </LinearGradient>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 export function LobbyScreen({ view, lastError, connected, send }: LobbyScreenProps): React.JSX.Element {
-  const [fillTo, setFillTo] = useState('7');
-
-  const fillToNombre = parseInt(fillTo, 10);
-  const fillToValide = !isNaN(fillToNombre) && fillToNombre >= 2 && fillToNombre <= 10;
-
-  function démarrerPartie(): void {
-    send({ type: 'start', fillTo: fillToValide ? fillToNombre : 7 });
-  }
-
   const joueurs = view?.players ?? [];
 
   return (
-    <ScrollView
-      style={styles.défilement}
-      contentContainerStyle={styles.conteneur}
-      keyboardShouldPersistTaps="handled"
-    >
-      {/* Titre */}
-      <Text style={styles.titre}>⚓ Oye, oye, oye !</Text>
-      <Text style={styles.sousTitre}>Jeu de société — Application MJ</Text>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <Text style={styles.title}>⚓ Oye, oye, oye !</Text>
+      <Text style={styles.subtitle}>Jeu de société — l'application est le Maître du Jeu</Text>
 
-      {/* Statut de connexion */}
-      <View style={styles.carteStatut}>
-        <Text style={styles.étiquetteStatut}>Connexion</Text>
-        <Text style={[styles.valeurStatut, connected ? styles.connecté : styles.déconnecté]}>
-          {connected ? 'Connecté au serveur' : 'Connexion en cours…'}
-        </Text>
-      </View>
+      <StatusPill connected={connected} error={lastError !== null && !connected} />
 
-      {/* Erreur */}
       {lastError !== null && (
-        <View style={styles.carteErreur}>
-          <Text style={styles.texteErreur}>Erreur : {lastError}</Text>
+        <View style={styles.errorToast}>
+          <Text style={styles.errorText}>{lastError}</Text>
         </View>
       )}
 
-      {/* Joueurs déjà présents */}
       {joueurs.length > 0 && (
         <View style={styles.section}>
-          <Text style={styles.titreSSection}>
-            Joueurs présents ({joueurs.length})
-          </Text>
-          {joueurs.map((j) => (
-            <View key={j.id} style={styles.ligneJoueur}>
-              <Text style={styles.nomJoueur}>
-                {j.name}
-                {j.isBot ? ' (bot)' : ''}
-              </Text>
-            </View>
-          ))}
-        </View>
-      )}
-
-      {/* Paramètres de démarrage */}
-      {connected && (
-        <View style={styles.section}>
-          <Text style={styles.titreSSection}>Démarrer la partie</Text>
-
-          <View style={styles.ligneParamètre}>
-            <Text style={styles.étiquetteParamètre}>
-              Remplir jusqu'à (2–10 joueurs) :
-            </Text>
-            <TextInput
-              style={styles.champTexte}
-              value={fillTo}
-              onChangeText={setFillTo}
-              keyboardType="number-pad"
-              maxLength={2}
-              placeholder="7"
-              placeholderTextColor="#556677"
-              accessibilityLabel="Nombre total de joueurs avec bots"
-            />
+          <Text style={styles.sectionTitle}>À bord ({joueurs.length})</Text>
+          <View style={styles.miniRow}>
+            {joueurs.map((j) => (
+              <View key={j.id} style={styles.mini}>
+                <GameCard source={CARD_BACK} width={52} />
+                <Text style={styles.miniName} numberOfLines={1}>
+                  {j.name}
+                  {j.isBot ? ' •' : ''}
+                </Text>
+              </View>
+            ))}
           </View>
-
-          {!fillToValide && (
-            <Text style={styles.avertissement}>Entrez un nombre entre 2 et 10.</Text>
-          )}
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.boutonDémarrer,
-              (!connected || !fillToValide) && styles.boutonDésactivé,
-              pressed && styles.boutonAppuyé,
-            ]}
-            onPress={démarrerPartie}
-            disabled={!connected || !fillToValide}
-            accessibilityRole="button"
-            accessibilityLabel="Démarrer la partie"
-          >
-            <Text style={styles.texteBoutonDémarrer}>Démarrer la partie</Text>
-          </Pressable>
         </View>
       )}
 
-      {!connected && (
-        <Text style={styles.attente}>
-          En attente de la connexion au serveur…
-        </Text>
+      <StartButton
+        disabled={!connected}
+        onPress={() => send({ type: 'start', fillTo: 7 })}
+      />
+
+      {!connected && lastError === null && (
+        <Text style={styles.waiting}>En attente de la connexion au serveur…</Text>
       )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  défilement: {
+  scroll: {
     flex: 1,
-    backgroundColor: '#1a1a2e',
   },
-  conteneur: {
+  content: {
     padding: 24,
     alignItems: 'center',
+    gap: 18,
     minHeight: '100%',
+    justifyContent: 'center',
   },
-  titre: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#f4d03f',
-    marginBottom: 8,
+  title: {
+    fontSize: 34,
+    fontWeight: '900',
+    color: COLORS.goldBright,
     textAlign: 'center',
-  },
-  sousTitre: {
-    fontSize: 14,
-    color: '#556677',
-    marginBottom: 32,
-    textAlign: 'center',
-  },
-  carteStatut: {
-    backgroundColor: '#16213e',
-    borderRadius: 12,
-    padding: 16,
-    width: '100%',
-    marginBottom: 16,
-  },
-  étiquetteStatut: {
-    fontSize: 12,
-    color: '#8899aa',
-    textTransform: 'uppercase',
     letterSpacing: 1,
-    marginBottom: 4,
+    textShadowColor: 'rgba(0,0,0,0.6)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 6,
   },
-  valeurStatut: {
-    fontSize: 16,
-    fontWeight: '600',
+  subtitle: {
+    fontSize: 14,
+    color: COLORS.bone,
+    textAlign: 'center',
   },
-  connecté: {
-    color: '#2ecc71',
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.panel,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
-  déconnecté: {
-    color: '#e74c3c',
+  dot: {
+    width: 9,
+    height: 9,
+    borderRadius: 999,
   },
-  carteErreur: {
-    backgroundColor: '#2d0a0a',
-    borderRadius: 8,
+  pillText: {
+    color: COLORS.parchment,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  errorToast: {
+    backgroundColor: '#2a1014',
+    borderRadius: RADIUS.panel,
     padding: 12,
     width: '100%',
-    marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#7f1d1d',
+    borderColor: COLORS.danger,
   },
-  texteErreur: {
-    color: '#ef4444',
+  errorText: {
+    color: COLORS.dangerBright,
     fontSize: 14,
+    textAlign: 'center',
   },
   section: {
-    backgroundColor: '#16213e',
-    borderRadius: 12,
+    backgroundColor: COLORS.panel,
+    borderRadius: RADIUS.panel,
     padding: 16,
     width: '100%',
-    marginBottom: 16,
-  },
-  titreSSection: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#8899aa',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: 12,
-  },
-  ligneJoueur: {
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: '#2a3a5e',
-  },
-  nomJoueur: {
-    fontSize: 15,
-    color: '#e2e8f0',
-  },
-  ligneParamètre: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  étiquetteParamètre: {
-    fontSize: 14,
-    color: '#94a3b8',
-    flex: 1,
-    marginRight: 12,
-  },
-  champTexte: {
-    backgroundColor: '#0f3460',
-    color: '#e2e8f0',
-    fontSize: 16,
-    fontWeight: '600',
-    textAlign: 'center',
-    borderRadius: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    width: 60,
     borderWidth: 1,
-    borderColor: '#1a4a80',
+    borderColor: COLORS.border,
   },
-  avertissement: {
+  sectionTitle: {
     fontSize: 12,
-    color: '#f59e0b',
-    marginBottom: 8,
+    fontWeight: '800',
+    color: COLORS.muted,
+    textTransform: 'uppercase',
+    letterSpacing: 1.2,
+    marginBottom: 12,
   },
-  boutonDémarrer: {
-    backgroundColor: '#f4d03f',
-    borderRadius: 8,
-    paddingVertical: 14,
+  miniRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    justifyContent: 'center',
+  },
+  mini: {
     alignItems: 'center',
-    marginTop: 4,
+    gap: 4,
+    width: 56,
   },
-  boutonAppuyé: {
-    backgroundColor: '#d4b030',
+  miniName: {
+    fontSize: 10,
+    color: COLORS.bone,
+    textAlign: 'center',
   },
-  boutonDésactivé: {
-    backgroundColor: '#4a4a2e',
-    opacity: 0.6,
+  startWrap: {
+    width: '100%',
+    borderRadius: RADIUS.panel,
+    shadowColor: COLORS.goldBright,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    elevation: 8,
   },
-  texteBoutonDémarrer: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#1a1a2e',
+  startDisabled: {
+    opacity: 0.5,
   },
-  attente: {
-    fontSize: 14,
-    color: '#556677',
+  start: {
+    borderRadius: RADIUS.panel,
+    paddingVertical: 16,
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#f8e3a0',
+  },
+  startText: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: '#2a1d05',
+    letterSpacing: 0.5,
+  },
+  waiting: {
+    fontSize: 13,
+    color: COLORS.faint,
     fontStyle: 'italic',
     textAlign: 'center',
-    marginTop: 16,
   },
 });

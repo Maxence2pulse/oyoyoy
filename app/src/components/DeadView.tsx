@@ -1,12 +1,13 @@
-// DeadView.tsx — Vue « Équipage Maudit » pour les joueurs morts.
+// DeadView.tsx — Bandeau « Équipage Maudit » quand le joueur local est mort.
 //
-// Affichée uniquement si le joueur local est mort (seats(view).isMe.alive === false).
-// Les actions EQUIPAGE_* apparaissent dans ActionBar quand c'est leur tour.
+// Affiché seulement si mon siège est mort. Les actions EQUIPAGE_* apparaissent
+// dans ActionBar à leur tour. Halo violet pulsant pour l'ambiance spectrale.
 
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import { seats } from '@oye/client-core';
 import type { PlayerView } from '@oye/server';
+import { COLORS, RADIUS } from '../theme';
 
 interface DeadViewProps {
   view: PlayerView;
@@ -14,49 +15,62 @@ interface DeadViewProps {
 
 export function DeadView({ view }: DeadViewProps): React.JSX.Element | null {
   const monSiège = seats(view).find((s) => s.isMe);
+  const pulse = useRef(new Animated.Value(0)).current;
 
-  // Afficher uniquement si je suis mort.
-  if (!monSiège || monSiège.alive) {
-    return null;
-  }
+  const mort = monSiège !== undefined && !monSiège.alive;
+
+  useEffect(() => {
+    if (!mort) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 1400, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 1400, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [mort, pulse]);
+
+  if (!mort) return null;
+
+  const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] });
 
   return (
-    <View style={styles.conteneur}>
-      <Text style={styles.titre}>☠ Équipage Maudit</Text>
-      <Text style={styles.texte}>
-        Vous êtes mort(e), mais votre âme erre sur le navire.
+    <View style={styles.wrap}>
+      <Animated.Text style={[styles.title, { opacity }]}>☠ Équipage Maudit</Animated.Text>
+      <Text style={styles.text}>
+        Vous avez péri, mais votre âme hante encore le navire.
       </Text>
-      <Text style={styles.conseil}>
-        Si vous avez des actions d'Équipage Maudit disponibles, elles apparaissent
-        dans le panneau d'actions ci-dessous lorsque c'est votre tour.
+      <Text style={styles.hint}>
+        Vos actions d'outre-tombe apparaîtront ci-dessus lorsque ce sera votre tour.
       </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  conteneur: {
-    backgroundColor: '#1a0a2e',
-    borderRadius: 10,
+  wrap: {
+    backgroundColor: '#160a26',
+    borderRadius: RADIUS.panel,
     padding: 14,
-    marginBottom: 12,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: '#6b21a8',
   },
-  titre: {
+  title: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#c084fc',
     marginBottom: 8,
+    letterSpacing: 0.5,
   },
-  texte: {
+  text: {
     fontSize: 14,
-    color: '#a78bfa',
+    color: '#cbb8e8',
     marginBottom: 6,
   },
-  conseil: {
+  hint: {
     fontSize: 12,
-    color: '#7c3aed',
+    color: '#8b6db5',
     fontStyle: 'italic',
   },
 });

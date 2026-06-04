@@ -1,13 +1,13 @@
-// VotePanel.tsx — Panneau de vote (Planche) avec le décompte des voix.
+// VotePanel.tsx — Panneau de la Planche : coût + décompte des voix.
 //
-// Affiche le panneau uniquement lorsque `votePanel(view)` renvoie un objet
-// non-null (i.e., une Planche est en cours). Les actions de vote elles-mêmes
-// (VOTE_DECLARE / VOTE_TARGET) passent par ActionBar.
+// Visible seulement quand `votePanel(view)` est non-null. Les actions de vote
+// passent par ActionBar. Style « bois / cordage » sur fond cramoisi sombre.
 
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { votePanel } from '@oye/client-core';
 import type { PlayerView } from '@oye/server';
+import { COLORS, RADIUS } from '../theme';
 
 interface VotePanelProps {
   view: PlayerView;
@@ -15,24 +15,32 @@ interface VotePanelProps {
 
 export function VotePanel({ view }: VotePanelProps): React.JSX.Element | null {
   const panneau = votePanel(view);
-  if (panneau === null) {
-    return null;
-  }
+  if (panneau === null) return null;
+
+  const maxVotes = panneau.tally.reduce((m, t) => Math.max(m, t.votes), 0) || 1;
 
   return (
-    <View style={styles.conteneur}>
-      <Text style={styles.titre}>⚓ La Planche</Text>
-      <Text style={styles.coût}>Coût du vote : {panneau.cost} or</Text>
+    <View style={styles.wrap}>
+      <View style={styles.header}>
+        <Text style={styles.title}>⚓ La Planche</Text>
+        <Text style={styles.cost}>Vote : {panneau.cost} or</Text>
+      </View>
 
       {panneau.tally.length === 0 ? (
-        <Text style={styles.aucunVote}>Aucun vote déclaré pour l'instant.</Text>
+        <Text style={styles.empty}>Aucun vote déclaré pour l'instant.</Text>
       ) : (
-        <View style={styles.décompte}>
-          <Text style={styles.titreDécompte}>Décompte :</Text>
-          {panneau.tally.map((ligne, index) => (
-            <View key={index} style={styles.ligneDécompte}>
-              <Text style={styles.nomCible}>{ligne.name}</Text>
-              <Text style={styles.voix}>{ligne.votes} voix</Text>
+        <View style={styles.tally}>
+          {panneau.tally.map((ligne, i) => (
+            <View key={i} style={styles.line}>
+              <Text style={styles.target} numberOfLines={1}>
+                {ligne.name}
+              </Text>
+              <View style={styles.barTrack}>
+                <View
+                  style={[styles.barFill, { width: `${(ligne.votes / maxVotes) * 100}%` }]}
+                />
+              </View>
+              <Text style={styles.votes}>{ligne.votes}</Text>
             </View>
           ))}
         </View>
@@ -42,55 +50,66 @@ export function VotePanel({ view }: VotePanelProps): React.JSX.Element | null {
 }
 
 const styles = StyleSheet.create({
-  conteneur: {
-    backgroundColor: '#2d1b00',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#92400e',
+  wrap: {
+    backgroundColor: '#2a1014',
+    borderRadius: RADIUS.panel,
+    padding: 14,
+    borderWidth: 1.5,
+    borderColor: COLORS.danger,
   },
-  titre: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#fbbf24',
-    marginBottom: 6,
-  },
-  coût: {
-    fontSize: 13,
-    color: '#fcd34d',
-    marginBottom: 8,
-  },
-  aucunVote: {
-    fontSize: 13,
-    color: '#9ca3af',
-    fontStyle: 'italic',
-  },
-  décompte: {
-    gap: 4,
-  },
-  titreDécompte: {
-    fontSize: 12,
-    color: '#d97706',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 4,
-  },
-  ligneDécompte: {
+  header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    backgroundColor: '#3d2b10',
-    borderRadius: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    alignItems: 'center',
+    marginBottom: 10,
   },
-  nomCible: {
-    fontSize: 14,
-    color: '#e2e8f0',
+  title: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: COLORS.dangerBright,
+    letterSpacing: 0.5,
   },
-  voix: {
-    fontSize: 14,
-    color: '#fbbf24',
+  cost: {
+    fontSize: 13,
+    color: COLORS.gold,
+    fontWeight: '700',
+  },
+  empty: {
+    fontSize: 13,
+    color: COLORS.muted,
+    fontStyle: 'italic',
+  },
+  tally: {
+    gap: 8,
+  },
+  line: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  target: {
+    width: 90,
+    fontSize: 13,
+    color: COLORS.parchment,
     fontWeight: '600',
+  },
+  barTrack: {
+    flex: 1,
+    height: 10,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    overflow: 'hidden',
+  },
+  barFill: {
+    height: '100%',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.dangerBright,
+  },
+  votes: {
+    width: 22,
+    textAlign: 'right',
+    fontSize: 14,
+    color: COLORS.goldBright,
+    fontWeight: '800',
   },
 });

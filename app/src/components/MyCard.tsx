@@ -1,91 +1,128 @@
-// MyCard.tsx — Ma Carte privée : faction, personnage, hérités et mon or.
+// MyCard.tsx — Ma grande Carte Personnage : art, ruban de faction, or, hérités.
 //
-// Ces informations sont toujours disponibles (myFaction, myCharacter, etc.),
-// car la vue n'est jamais redacted pour soi-même.
+// La vue n'est jamais redacted pour soi (myCharacter / myFaction non-null).
+// Léger flottement d'idle (Animated.loop translateY). Or animé via GoldCounter.
 
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import { characterName, factionName } from '@oye/client-core';
 import type { PlayerView } from '@oye/server';
+import { characterCard } from '../assets/cards';
+import { COLORS, FACTION_COLORS, RADIUS } from '../theme';
+import { GameCard } from './GameCard';
+import { GoldCounter } from './GoldCounter';
 
 interface MyCardProps {
   view: PlayerView;
+  width?: number;
 }
 
-export function MyCard({ view }: MyCardProps): React.JSX.Element {
+export function MyCard({ view, width = 180 }: MyCardProps): React.JSX.Element {
   const moi = view.players.find((p) => p.id === view.me);
   const or = moi?.gold ?? 0;
   const orMax = moi?.maxGold ?? 0;
+  const hérités = view.myInheritedCharacters.map((id) => characterName(id));
 
-  const héritésNoms = view.myInheritedCharacters.map((id) => characterName(id));
+  const float = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(float, { toValue: 1, duration: 2200, useNativeDriver: true }),
+        Animated.timing(float, { toValue: 0, duration: 2200, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [float]);
+
+  const translateY = float.interpolate({ inputRange: [0, 1], outputRange: [0, -8] });
+  const factionColor = FACTION_COLORS[view.myFaction] ?? COLORS.gold;
 
   return (
-    <View style={styles.carte}>
-      <Text style={styles.titre}>Ma Carte</Text>
+    <View style={styles.wrap}>
+      <Animated.View style={{ transform: [{ translateY }] }}>
+        <GameCard source={characterCard(view.myCharacter)} width={width} highlighted />
+        {/* Ruban de faction */}
+        <View style={[styles.ribbon, { backgroundColor: factionColor }]}>
+          <Text style={styles.ribbonText} numberOfLines={1}>
+            {factionName(view.myFaction)}
+          </Text>
+        </View>
+      </Animated.View>
 
-      <View style={styles.ligne}>
-        <Text style={styles.étiquette}>Faction</Text>
-        <Text style={styles.valeur}>{factionName(view.myFaction)}</Text>
+      <Text style={styles.charName}>{characterName(view.myCharacter)}</Text>
+
+      <View style={styles.goldRow}>
+        <GoldCounter value={or} max={orMax} size={20} />
       </View>
 
-      <View style={styles.ligne}>
-        <Text style={styles.étiquette}>Personnage</Text>
-        <Text style={styles.valeur}>{characterName(view.myCharacter)}</Text>
-      </View>
-
-      {héritésNoms.length > 0 && (
-        <View style={styles.ligne}>
-          <Text style={styles.étiquette}>Hérités</Text>
-          <Text style={styles.valeur}>{héritésNoms.join(', ')}</Text>
+      {hérités.length > 0 && (
+        <View style={styles.chips}>
+          {hérités.map((nom, i) => (
+            <View key={i} style={styles.chip}>
+              <Text style={styles.chipText}>{nom}</Text>
+            </View>
+          ))}
         </View>
       )}
-
-      <View style={styles.ligne}>
-        <Text style={styles.étiquette}>Or</Text>
-        <Text style={[styles.valeur, styles.or]}>
-          {or} / {orMax}
-        </Text>
-      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  carte: {
-    backgroundColor: '#0f3460',
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#1a4a80',
+  wrap: {
+    alignItems: 'center',
+    gap: 8,
   },
-  titre: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#f4d03f',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: 10,
+  ribbon: {
+    position: 'absolute',
+    bottom: 10,
+    alignSelf: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 5,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1.5,
+    borderColor: 'rgba(245,230,200,0.35)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.5,
+    shadowRadius: 4,
   },
-  ligne: {
+  ribbonText: {
+    color: COLORS.parchment,
+    fontWeight: '800',
+    fontSize: 13,
+    letterSpacing: 0.5,
+    textShadowColor: 'rgba(0,0,0,0.6)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
+  charName: {
+    color: COLORS.goldBright,
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  goldRow: {
+    alignItems: 'center',
+  },
+  chips: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 6,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 6,
   },
-  étiquette: {
-    fontSize: 13,
-    color: '#8899aa',
+  chip: {
+    backgroundColor: COLORS.panelRaised,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: COLORS.borderGold,
   },
-  valeur: {
-    fontSize: 13,
-    color: '#e2e8f0',
-    fontWeight: '500',
-    flexShrink: 1,
-    textAlign: 'right',
-    maxWidth: '60%',
-  },
-  or: {
-    color: '#f4d03f',
-    fontWeight: '700',
+  chipText: {
+    color: COLORS.bone,
+    fontSize: 11,
+    fontWeight: '600',
   },
 });

@@ -1,184 +1,211 @@
-// GameScreen.tsx — Écran principal de jeu.
+// GameScreen.tsx — Plateau de jeu (thème trésor pirate, animé).
 //
-// Assemblage : bandeau phase/tour/île, plateau, ma carte, actions, vote,
-// vue mort, journal. Gère l'état de victoire (view.winner).
+// Bandeau phase/tour/île, adversaires en haut (SeatCard, halo si actif), ma
+// grande carte en bas, barre d'actions, vote, vue mort, toasts d'events, et
+// overlay de victoire. Tout le texte/données vient de @oye/client-core.
 
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   isMyTurn,
   islandName,
-  factionName,
   promptText,
   votePanel,
-  seats,
 } from '@oye/client-core';
 import type { ClientMessage } from '@oye/client-core';
 import type { PlayerView } from '@oye/server';
-import { Board } from '../components/Board';
+import { COLORS, RADIUS } from '../theme';
+import { SeatCard } from '../components/SeatCard';
 import { MyCard } from '../components/MyCard';
 import { ActionBar } from '../components/ActionBar';
 import { VotePanel } from '../components/VotePanel';
 import { DeadView } from '../components/DeadView';
 import { EventLog } from '../components/EventLog';
+import { VictoryOverlay } from '../components/VictoryOverlay';
 
 interface GameScreenProps {
   view: PlayerView;
   send: (msg: ClientMessage) => void;
 }
 
+/** Nom FR de la phase (table locale ; aligné sur le moteur). */
+function phaseLabel(phase: PlayerView['phase']): string {
+  switch (phase) {
+    case 'DECOUVERTE':
+      return 'Découverte';
+    case 'NAVIGATION':
+      return 'Navigation';
+    case 'NUIT':
+      return 'Silence des Flots';
+    case 'PLANCHE':
+      return 'La Planche';
+    case 'TERMINE':
+      return 'Terminée';
+    default:
+      return phase;
+  }
+}
+
 export function GameScreen({ view, send }: GameScreenProps): React.JSX.Element {
-  // Bandeau de victoire.
   if (view.winner !== null) {
-    return (
-      <View style={styles.conteneurVictoire}>
-        <Text style={styles.titreVictoire}>Victoire !</Text>
-        <Text style={styles.texteVictoire}>
-          Les {factionName(view.winner)} ont gagné la partie !
-        </Text>
-        <EventLog view={view} />
-      </View>
-    );
+    return <VictoryOverlay winner={view.winner} />;
   }
 
-  const monSiège = seats(view).find((s) => s.isMe);
-  const jeSuisMort = monSiège !== undefined && !monSiège.alive;
+  const moi = view.players.find((p) => p.id === view.me);
+  const jeSuisMort = moi !== undefined && !moi.alive;
   const panneauVote = votePanel(view);
-
+  const tourDe = view.awaiting?.playerId ?? null;
   const nomÎle = view.currentIsland !== null ? islandName(view.currentIsland) : null;
 
+  // Adversaires = tous sauf moi (ordre de la table).
+  const adversaires = view.players.filter((p) => p.id !== view.me);
+
   return (
-    <ScrollView
-      style={styles.défilement}
-      contentContainerStyle={styles.conteneur}
-      keyboardShouldPersistTaps="handled"
-    >
-      {/* Bandeau phase/tour/île */}
-      <View style={styles.bandeau}>
-        <View style={styles.bandeauColonne}>
-          <Text style={styles.étiquetteBandeau}>Phase</Text>
-          <Text style={styles.valeurBandeau}>{view.phase}</Text>
+    <View style={styles.root}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Bandeau phase / tour / île */}
+        <View style={styles.banner}>
+          <View style={styles.bannerCol}>
+            <Text style={styles.bannerLabel}>Phase</Text>
+            <Text style={styles.bannerValue}>{phaseLabel(view.phase)}</Text>
+          </View>
+          <View style={styles.bannerDivider} />
+          <View style={styles.bannerCol}>
+            <Text style={styles.bannerLabel}>Tour</Text>
+            <Text style={styles.bannerValue}>{view.round}</Text>
+          </View>
+          {nomÎle !== null && (
+            <>
+              <View style={styles.bannerDivider} />
+              <View style={[styles.bannerCol, styles.bannerColWide]}>
+                <Text style={styles.bannerLabel}>Île</Text>
+                <Text style={[styles.bannerValue, styles.islandValue]} numberOfLines={1}>
+                  {nomÎle}
+                </Text>
+              </View>
+            </>
+          )}
         </View>
-        <View style={styles.bandeauColonne}>
-          <Text style={styles.étiquetteBandeau}>Tour</Text>
-          <Text style={styles.valeurBandeau}>{view.round}</Text>
-        </View>
-        {nomÎle !== null && (
-          <View style={styles.bandeauColonne}>
-            <Text style={styles.étiquetteBandeau}>Île</Text>
-            <Text style={[styles.valeurBandeau, styles.nomÎle]}>{nomÎle}</Text>
+
+        {/* Adversaires */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.seats}
+        >
+          {adversaires.map((p) => (
+            <SeatCard key={p.id} player={p} isActive={p.id === tourDe} />
+          ))}
+        </ScrollView>
+
+        {/* Toasts d'événements */}
+        <EventLog view={view} />
+
+        {/* Prompt si c'est mon tour */}
+        {isMyTurn(view) && (
+          <View style={styles.prompt}>
+            <Text style={styles.promptText}>{promptText(view)}</Text>
           </View>
         )}
-      </View>
 
-      {/* Prompt (si c'est mon tour) */}
-      {isMyTurn(view) && (
-        <View style={styles.prompt}>
-          <Text style={styles.textePrompt}>{promptText(view)}</Text>
+        {/* Ma grande carte */}
+        <View style={styles.myCardZone}>
+          <MyCard view={view} />
         </View>
-      )}
 
-      {/* Plateau */}
-      <Text style={styles.sectionTitre}>Plateau</Text>
-      <Board view={view} />
+        {/* Vue mort */}
+        {jeSuisMort && <DeadView view={view} />}
 
-      {/* Ma Carte */}
-      <Text style={styles.sectionTitre}>Ma Carte</Text>
-      <MyCard view={view} />
+        {/* Vote */}
+        {panneauVote !== null && <VotePanel view={view} />}
 
-      {/* Vue Équipage Maudit (si mort) */}
-      {jeSuisMort && <DeadView view={view} />}
-
-      {/* Panneau de vote */}
-      {panneauVote !== null && <VotePanel view={view} />}
-
-      {/* Boutons d'action */}
-      <ActionBar view={view} send={send} />
-
-      {/* Journal */}
-      <EventLog view={view} />
-    </ScrollView>
+        {/* Actions */}
+        <View style={styles.actionZone}>
+          <ActionBar view={view} send={send} />
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  défilement: {
+  root: {
     flex: 1,
-    backgroundColor: '#1a1a2e',
   },
-  conteneur: {
+  scroll: {
+    flex: 1,
+  },
+  content: {
     padding: 16,
+    gap: 16,
   },
-  // --- Victoire ---
-  conteneurVictoire: {
-    flex: 1,
-    backgroundColor: '#1a1a2e',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  titreVictoire: {
-    fontSize: 36,
-    fontWeight: 'bold',
-    color: '#f4d03f',
-    marginBottom: 12,
-  },
-  texteVictoire: {
-    fontSize: 20,
-    color: '#e2e8f0',
-    textAlign: 'center',
-    marginBottom: 32,
-  },
-  // --- Bandeau ---
-  bandeau: {
+  // Bandeau
+  banner: {
     flexDirection: 'row',
-    backgroundColor: '#0f3460',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 12,
-    gap: 12,
-  },
-  bandeauColonne: {
-    flex: 1,
     alignItems: 'center',
+    backgroundColor: COLORS.panel,
+    borderRadius: RADIUS.panel,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: COLORS.borderGold,
   },
-  étiquetteBandeau: {
-    fontSize: 11,
-    color: '#8899aa',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 2,
+  bannerCol: {
+    alignItems: 'center',
+    flex: 1,
   },
-  valeurBandeau: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#e2e8f0',
+  bannerColWide: {
+    flex: 1.4,
   },
-  nomÎle: {
-    color: '#60a5fa',
+  bannerDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: COLORS.border,
+    marginHorizontal: 8,
   },
-  // --- Prompt ---
-  prompt: {
-    backgroundColor: '#1e3a5f',
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 12,
-    borderLeftWidth: 3,
-    borderLeftColor: '#f4d03f',
-  },
-  textePrompt: {
-    fontSize: 14,
-    color: '#fef3c7',
-    fontStyle: 'italic',
-  },
-  // --- Titres de section ---
-  sectionTitre: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#4a5568',
+  bannerLabel: {
+    fontSize: 10,
+    color: COLORS.muted,
     textTransform: 'uppercase',
     letterSpacing: 1,
-    marginBottom: 6,
+    marginBottom: 3,
+  },
+  bannerValue: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: COLORS.parchment,
+  },
+  islandValue: {
+    color: COLORS.goldBright,
+  },
+  // Sièges
+  seats: {
+    gap: 12,
+    paddingHorizontal: 2,
+    paddingBottom: 4,
+  },
+  // Prompt
+  prompt: {
+    backgroundColor: COLORS.panelRaised,
+    borderRadius: RADIUS.panel,
+    padding: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: COLORS.goldBright,
+  },
+  promptText: {
+    fontSize: 14,
+    color: COLORS.parchment,
+    fontStyle: 'italic',
+  },
+  myCardZone: {
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  actionZone: {
     marginTop: 4,
   },
 });

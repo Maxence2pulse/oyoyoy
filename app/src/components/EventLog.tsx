@@ -1,95 +1,101 @@
-// EventLog.tsx — Journal des événements de la partie.
+// EventLog.tsx — Toasts d'événements : les 2-3 derniers, le plus récent animé.
 //
-// Affiche view.log en utilisant `eventText(event, view)` de @oye/client-core
-// pour obtenir des libellés FR. Les événements sont déjà redacted côté serveur.
-// Les plus récents sont affichés en haut (log inversé).
+// `view.log` est déjà redacted côté serveur ; on ne fait que le formuler via
+// `eventText`. À chaque nouvel event, le dernier toast glisse + apparaît en
+// fondu (Animated). Les entrées plus anciennes restent atténuées.
 
-import React, { useRef, useEffect } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import { eventText } from '@oye/client-core';
-import type { PlayerView } from '@oye/server';
+import type { PlayerView, PublicEvent } from '@oye/server';
+import { COLORS, RADIUS } from '../theme';
 
 interface EventLogProps {
   view: PlayerView;
+  /** Nombre de toasts récents affichés. */
+  max?: number;
 }
 
-export function EventLog({ view }: EventLogProps): React.JSX.Element {
-  // Inverser pour montrer les plus récents en premier.
-  const entrées = [...view.log].reverse();
+export function EventLog({ view, max = 3 }: EventLogProps): React.JSX.Element | null {
+  const log = view.log;
+  // Derniers events, le plus récent en premier.
+  const recent: PublicEvent[] = log.slice(-max).reverse();
 
-  const listRef = useRef<FlatList>(null);
+  const anim = useRef(new Animated.Value(1)).current;
+  const count = useRef(log.length);
 
-  // Faire défiler vers le haut quand un nouvel événement arrive.
   useEffect(() => {
-    if (entrées.length > 0) {
-      listRef.current?.scrollToIndex({ index: 0, animated: true });
-    }
-  }, [entrées.length]);
+    if (log.length === count.current) return;
+    count.current = log.length;
+    anim.setValue(0);
+    const a = Animated.timing(anim, { toValue: 1, duration: 350, useNativeDriver: true });
+    a.start();
+    return () => a.stop();
+  }, [log.length, anim]);
 
-  if (entrées.length === 0) {
-    return (
-      <View style={styles.conteneur}>
-        <Text style={styles.titre}>Journal</Text>
-        <Text style={styles.vide}>Aucun événement pour l'instant.</Text>
-      </View>
-    );
-  }
+  if (recent.length === 0) return null;
+
+  const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [-10, 0] });
 
   return (
-    <View style={styles.conteneur}>
-      <Text style={styles.titre}>Journal</Text>
-      <FlatList
-        ref={listRef}
-        data={entrées}
-        keyExtractor={(_, index) => String(index)}
-        style={styles.liste}
-        renderItem={({ item, index }) => (
-          <Text style={[styles.entrée, index === 0 && styles.entréeRécente]}>
-            {eventText(item, view)}
+    <View style={styles.wrap} pointerEvents="none">
+      {recent.map((event, i) => {
+        const isLatest = i === 0;
+        const body = (
+          <Text
+            style={[styles.text, isLatest ? styles.textLatest : styles.textOld]}
+            numberOfLines={2}
+          >
+            {eventText(event, view)}
           </Text>
-        )}
-        onScrollToIndexFailed={() => {
-          // Ignorer silencieusement les échecs de défilement.
-        }}
-      />
+        );
+        if (isLatest) {
+          return (
+            <Animated.View
+              key={`${count.current}-${i}`}
+              style={[styles.toast, styles.toastLatest, { opacity: anim, transform: [{ translateY }] }]}
+            >
+              {body}
+            </Animated.View>
+          );
+        }
+        return (
+          <View key={`${count.current}-${i}`} style={[styles.toast, { opacity: 0.6 - i * 0.12 }]}>
+            {body}
+          </View>
+        );
+      })}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  conteneur: {
-    backgroundColor: '#0d1117',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 12,
+  wrap: {
+    gap: 6,
+    alignItems: 'center',
+  },
+  toast: {
+    backgroundColor: 'rgba(10,19,31,0.92)',
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderWidth: 1,
-    borderColor: '#2a3a5e',
+    borderColor: COLORS.border,
+    maxWidth: '94%',
   },
-  titre: {
+  toastLatest: {
+    borderColor: COLORS.borderGold,
+    backgroundColor: 'rgba(20,35,58,0.96)',
+  },
+  text: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#8899aa',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: 8,
+    textAlign: 'center',
   },
-  liste: {
-    maxHeight: 180,
+  textLatest: {
+    color: COLORS.parchment,
+    fontWeight: '600',
   },
-  entrée: {
-    fontSize: 13,
-    color: '#6b7280',
-    paddingVertical: 3,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1a2a3a',
-  },
-  entréeRécente: {
-    color: '#94a3b8',
-    fontWeight: '500',
-  },
-  vide: {
-    fontSize: 13,
-    color: '#374151',
-    fontStyle: 'italic',
+  textOld: {
+    color: COLORS.muted,
   },
 });

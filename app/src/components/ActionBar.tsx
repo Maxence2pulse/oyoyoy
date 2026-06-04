@@ -1,49 +1,73 @@
-// ActionBar.tsx — Boutons d'action légaux (uniquement si c'est mon tour).
+// ActionBar.tsx — Boutons d'action légaux (uniquement quand c'est mon tour).
 //
-// Utilise `actionButtons(view)` de @oye/client-core pour obtenir la liste des
-// actions avec leurs libellés FR. Chaque bouton envoie l'action correspondante.
-// Un ScrollView horizontal permet de gérer les grandes listes d'actions.
+// Utilise `actionButtons(view)` (libellés FR testés). Chaque bouton est une
+// plaque dorée avec animation d'échelle à l'appui (Animated.spring).
 
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useRef } from 'react';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { actionButtons, isMyTurn } from '@oye/client-core';
 import type { ClientMessage } from '@oye/client-core';
+import type { Action } from '@oye/engine';
 import type { PlayerView } from '@oye/server';
+import { COLORS, RADIUS } from '../theme';
 
 interface ActionBarProps {
   view: PlayerView;
   send: (msg: ClientMessage) => void;
 }
 
-export function ActionBar({ view, send }: ActionBarProps): React.JSX.Element | null {
-  if (!isMyTurn(view)) {
-    return null;
-  }
+interface PlaqueProps {
+  label: string;
+  onPress: () => void;
+}
 
-  const boutons = actionButtons(view);
+function Plaque({ label, onPress }: PlaqueProps): React.JSX.Element {
+  const scale = useRef(new Animated.Value(1)).current;
 
-  if (boutons.length === 0) {
-    return null;
-  }
+  const press = (to: number): void => {
+    Animated.spring(scale, { toValue: to, useNativeDriver: true, speed: 50, bounciness: 6 }).start();
+  };
 
   return (
-    <View style={styles.conteneur}>
-      <Text style={styles.titre}>Vos actions</Text>
-      <ScrollView
-        style={styles.défilement}
-        contentContainerStyle={styles.contenuDéfilement}
-        showsVerticalScrollIndicator={true}
+    <Animated.View style={{ transform: [{ scale }] }}>
+      <Pressable
+        onPress={onPress}
+        onPressIn={() => press(0.95)}
+        onPressOut={() => press(1)}
+        accessibilityRole="button"
+        accessibilityLabel={label}
       >
-        {boutons.map((btn, index) => (
-          <Pressable
-            key={index}
-            style={({ pressed }) => [styles.bouton, pressed && styles.boutonAppuyé]}
-            onPress={() => send({ type: 'action', action: btn.action })}
-            accessibilityRole="button"
-            accessibilityLabel={btn.label}
-          >
-            <Text style={styles.texteBouton}>{btn.label}</Text>
-          </Pressable>
+        <LinearGradient
+          colors={['#f4d03f', '#e0b04a', '#b88a2e']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={styles.plaque}
+        >
+          <Text style={styles.plaqueText}>{label}</Text>
+        </LinearGradient>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+export function ActionBar({ view, send }: ActionBarProps): React.JSX.Element | null {
+  if (!isMyTurn(view)) return null;
+  const boutons = actionButtons(view);
+  if (boutons.length === 0) return null;
+
+  const fire = (action: Action): void => send({ type: 'action', action });
+
+  return (
+    <View style={styles.wrap}>
+      <Text style={styles.title}>Vos actions</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.row}
+      >
+        {boutons.map((btn, i) => (
+          <Plaque key={i} label={btn.label} onPress={() => fire(btn.action)} />
         ))}
       </ScrollView>
     </View>
@@ -51,42 +75,40 @@ export function ActionBar({ view, send }: ActionBarProps): React.JSX.Element | n
 }
 
 const styles = StyleSheet.create({
-  conteneur: {
-    backgroundColor: '#0f3460',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#f4d03f',
+  wrap: {
+    width: '100%',
   },
-  titre: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#f4d03f',
+  title: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.gold,
     textTransform: 'uppercase',
-    letterSpacing: 1,
+    letterSpacing: 1.5,
     marginBottom: 8,
+    marginLeft: 4,
   },
-  défilement: {
-    maxHeight: 220,
+  row: {
+    gap: 10,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
   },
-  contenuDéfilement: {
-    gap: 6,
+  plaque: {
+    borderRadius: RADIUS.panel,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    maxWidth: 240,
+    borderWidth: 1.5,
+    borderColor: '#f8e3a0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.45,
+    shadowRadius: 6,
+    elevation: 6,
   },
-  bouton: {
-    backgroundColor: '#1a4a80',
-    borderRadius: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: '#2a5a90',
-  },
-  boutonAppuyé: {
-    backgroundColor: '#2a6aaa',
-  },
-  texteBouton: {
+  plaqueText: {
+    color: '#2a1d05',
     fontSize: 14,
-    color: '#e2e8f0',
-    fontWeight: '500',
+    fontWeight: '800',
+    textAlign: 'center',
   },
 });
