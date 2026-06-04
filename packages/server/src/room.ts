@@ -119,6 +119,9 @@ export class GameRoom {
     const makePolicy = opts.botPolicy ?? ((s: number): Policy => new HeuristicPolicy(s));
     let b = 0;
     while (this.seats.length < target) {
+      // Garde anti-collision : on incrémente b jusqu'à trouver un id libre.
+      // Nécessaire si un humain s'est inscrit avec un id "bot0", "bot1", etc.
+      while (this.seats.some((s) => s.id === `bot${b}`)) b++;
       this.seats.push({ id: `bot${b}`, name: `Bot ${b + 1}`, policy: makePolicy(seed * 1000 + b) });
       b++;
     }

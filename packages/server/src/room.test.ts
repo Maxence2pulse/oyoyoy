@@ -423,3 +423,28 @@ describe('GameRoom — déterminisme', () => {
     expect(room2.getRawState()).toBeDefined();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Garde anti-collision des ids de bots (Task 4)
+// ---------------------------------------------------------------------------
+
+describe('GameRoom — garde anti-collision bot ids', () => {
+  it('un humain avec id "bot0" + fillTo:7 → pas de doublons dans seatIds', () => {
+    const room = new GameRoom();
+    room.addHuman('bot0', 'Humain bot0');
+    room.start(1);
+    const ids = room.seatIds();
+    const uniques = new Set(ids);
+    expect(uniques.size).toBe(ids.length);
+  });
+
+  it('humains "bot0" et "bot1" + fillTo:7 → pas de doublons', () => {
+    const room = new GameRoom();
+    room.addHuman('bot0', 'Humain 0');
+    room.addHuman('bot1', 'Humain 1');
+    room.start(1);
+    const ids = room.seatIds();
+    const uniques = new Set(ids);
+    expect(uniques.size).toBe(ids.length);
+  });
+});

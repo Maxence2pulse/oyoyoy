@@ -10,8 +10,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@oye/engine": "*",
+    "@colyseus/schema": "^4.0.26",
+    "@oye/ai": "*",
     "@oye/content": "*",
-    "@oye/ai": "*"
+    "@oye/engine": "*",
+    "colyseus": "^0.17.10"
   }
 }
