@@ -214,8 +214,10 @@ export type Action =
   // Equipage Maudit (Plan 3d) : actions du dernier mort apres la Planche.
   | { type: 'EQUIPAGE_OFFRANDE'; playerId: string; targetId: string }
   | { type: 'EQUIPAGE_MARQUE'; playerId: string; targetId: string }
-  | { type: 'EQUIPAGE_PASS'; playerId: string };
-  // Echange/Murmure ajoutes en Task 3
+  | { type: 'EQUIPAGE_PASS'; playerId: string }
+  // Equipage Maudit — Echange Obscur + Murmure des Profondeurs (Plan 3d Task 3)
+  | { type: 'EQUIPAGE_ECHANGE'; playerId: string; aId: string; bId: string }
+  | { type: 'EQUIPAGE_MURMURE'; playerId: string; viewerId: string; aboutId: string };
 
 export type GameEvent =
   | { type: 'GAME_CREATED'; round: number }
@@ -252,6 +254,8 @@ export type GameEvent =
   | { type: 'HERITAGE_BEQUEATHED'; fromId: string; toId: string; character: CharacterId }
   // Equipage Maudit (Plan 3d)
   | { type: 'EQUIPAGE_ACTION'; action: string; playerId: string }
+  /** Revelation privee du Murmure des Profondeurs : seul `playerId` (viewer) doit la voir (filtrage serveur Plan 5). */
+  | { type: 'FACTION_PEEKED'; playerId: string; aboutId: string; faction: Faction }
   // Passifs de phase (Plan 3c) : revelation d'Ile interactive
   | { type: 'ISLAND_CHOSEN'; islandId: string; byPlayerId: string }
   | { type: 'ISLAND_REDRAWN'; islandId: string; byPlayerId: string }

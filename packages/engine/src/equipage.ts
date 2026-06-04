@@ -33,7 +33,19 @@ export function enumerateEquipageActions(s: GameState): Action[] {
   for (const t of living) {
     if (t.gold >= 2) acts.push({ type: 'EQUIPAGE_MARQUE', playerId: me, targetId: t.id });
   }
-  // Echange / Murmure : ajoutes en Task 3.
+  // Echange Obscur : permuter 2 Cartes Personnage de vivants distincts hors Gouverneur.
+  const swappable = living.filter((p) => p.character !== 'gouverneur');
+  for (let i = 0; i < swappable.length; i++) {
+    for (let j = i + 1; j < swappable.length; j++) {
+      acts.push({ type: 'EQUIPAGE_ECHANGE', playerId: me, aId: swappable[i]!.id, bId: swappable[j]!.id });
+    }
+  }
+  // Murmure des Profondeurs : un vivant consulte la faction d'un autre vivant != lui.
+  for (const viewer of living) {
+    for (const about of living.filter((p) => p.id !== viewer.id)) {
+      acts.push({ type: 'EQUIPAGE_MURMURE', playerId: me, viewerId: viewer.id, aboutId: about.id });
+    }
+  }
   return acts;
 }
 
@@ -62,6 +74,25 @@ export function applyEquipage(s: GameState, action: Action): GameEvent[] {
       if (t.gold < 2) throw new Error('Marque : ne peut pas tuer (cible <2 or)');
       applyGoldDelta(s, t, -1, events);
       events.push({ type: 'EQUIPAGE_ACTION', action: 'MARQUE', playerId: action.playerId });
+      break;
+    }
+    case 'EQUIPAGE_ECHANGE': {
+      const a = s.players.find((p) => p.id === action.aId);
+      const b = s.players.find((p) => p.id === action.bId);
+      if (!a || !b || !a.alive || !b.alive || a.id === b.id) throw new Error('Echange Obscur : cibles invalides');
+      if (a.character === 'gouverneur' || b.character === 'gouverneur') throw new Error('Echange Obscur : Gouverneur exclu');
+      const tmp = a.character; a.character = b.character; b.character = tmp;
+      events.push({ type: 'PERSONA_SWAPPED', playerA: a.id, playerB: b.id });
+      events.push({ type: 'EQUIPAGE_ACTION', action: 'ECHANGE', playerId: action.playerId });
+      break;
+    }
+    case 'EQUIPAGE_MURMURE': {
+      const viewer = s.players.find((p) => p.id === action.viewerId);
+      const about = s.players.find((p) => p.id === action.aboutId);
+      if (!viewer || !viewer.alive) throw new Error('Murmure : viewer invalide');
+      if (!about || !about.alive || about.id === viewer.id) throw new Error('Murmure : cible invalide');
+      events.push({ type: 'FACTION_PEEKED', playerId: viewer.id, aboutId: about.id, faction: about.faction });
+      events.push({ type: 'EQUIPAGE_ACTION', action: 'MURMURE', playerId: action.playerId });
       break;
     }
     default:

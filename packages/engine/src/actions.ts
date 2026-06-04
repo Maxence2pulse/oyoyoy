@@ -76,8 +76,9 @@ function isEquipageAction(action: Action): boolean {
   return (
     action.type === 'EQUIPAGE_PASS' ||
     action.type === 'EQUIPAGE_OFFRANDE' ||
-    action.type === 'EQUIPAGE_MARQUE'
-    // ECHANGE/MURMURE ajoutes en Task 3
+    action.type === 'EQUIPAGE_MARQUE' ||
+    action.type === 'EQUIPAGE_ECHANGE' ||
+    action.type === 'EQUIPAGE_MURMURE'
   );
 }
 
