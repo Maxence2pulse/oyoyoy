@@ -2,7 +2,7 @@
 import { declareVote, castVote, governorTiebreak, isVotableTarget, applyDemoiselleSteal, applyDemoiselleDecline } from './voting.js';
 import { applyAbility, isAbilityAction, enumerateAbilityActions } from './abilities.js';
 import { applyPassive, isPassiveAction, enumeratePassiveActions } from './passives.js';
-import { applyMoine, enumerateMoineActions, applyCartographe, applyNavigateur } from './phase-passives.js';
+import { applyMoine, enumerateMoineActions, applyCartographe, applyNavigateur, applyMarchandOffer, applyMarchandAnswer, enumerateMarchandOffer, enumerateMarchandRespond } from './phase-passives.js';
 import { advance } from './phases.js';
 import type { Action, ApplyResult, GameEvent, GameState } from './types.js';
 
@@ -17,7 +17,13 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
   if (isPassiveAction(action)) {
     events.push(...applyPassive(s, action));
   } else if (isPhasePassiveAction(action)) {
-    events.push(...applyMoine(s, action));
+    if (action.type === 'MARCHAND_SKIP' || action.type === 'MARCHAND_PROPOSE') {
+      events.push(...applyMarchandOffer(s, action));
+    } else if (action.type === 'MARCHAND_ANSWER') {
+      events.push(...applyMarchandAnswer(s, action));
+    } else {
+      events.push(...applyMoine(s, action));
+    }
   } else if (isAbilityAction(action)) {
     events.push(...applyAbility(s, action));
   } else {
@@ -53,7 +59,13 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
 
 /** Vrai pour les actions des fenetres de passifs de phase (Moine ; futurs Marchand...). */
 function isPhasePassiveAction(action: Action): boolean {
-  return action.type === 'MOINE_SKIP' || action.type === 'MOINE_GIVE_ACTION';
+  return (
+    action.type === 'MOINE_SKIP' ||
+    action.type === 'MOINE_GIVE_ACTION' ||
+    action.type === 'MARCHAND_SKIP' ||
+    action.type === 'MARCHAND_PROPOSE' ||
+    action.type === 'MARCHAND_ANSWER'
+  );
 }
 
 /** Enumere les actions legales d'un joueur donne dans l'etat courant (pour l'IA et les tests). */
@@ -63,6 +75,8 @@ export function enumerateLegalActions(state: GameState, playerId: string): Actio
   if (a.type === 'ABILITY') return enumerateAbilityActions(state);
   if (a.type === 'PASSIVE') return enumeratePassiveActions(state);
   if (a.type === 'MOINE_GIVE') return enumerateMoineActions(state);
+  if (a.type === 'MARCHAND_OFFER') return enumerateMarchandOffer(state);
+  if (a.type === 'MARCHAND_RESPOND') return enumerateMarchandRespond(state);
 
   switch (a.type) {
     case 'VOTE_DECLARE': {

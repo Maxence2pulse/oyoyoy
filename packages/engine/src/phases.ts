@@ -176,6 +176,7 @@ function startNextRound(s: GameState): void {
   s._naviIndex = undefined;
   s._islandStage = undefined;
   s._islandCandidates = undefined;
+  delete s._marchandOffer;
   s.cuistotRoll = undefined;
   s.pendingInterrupts = [];
   for (const p of s.players) {

@@ -128,6 +128,8 @@ export interface GameState {
   _islandStage?: 'CARTO' | 'NAV' | 'APPLIED' | undefined;
   /** Candidats d'Ile deja tires ce tour (ordre de tirage), pour le determinisme. */
   _islandCandidates?: string[] | undefined;
+  /** Offre du Marchand en attente de reponse de la cible. */
+  _marchandOffer?: { marchandId: string; targetId: string; amount: number };
 }
 
 export interface VoteState {
@@ -148,6 +150,8 @@ export type ActionRequest =
   | { type: 'PASSIVE'; playerId: string; offer: PassiveOffer }
   // Passifs de phase (Plan 3c)
   | { type: 'MOINE_GIVE'; playerId: string }
+  | { type: 'MARCHAND_OFFER'; playerId: string }
+  | { type: 'MARCHAND_RESPOND'; playerId: string; fromId: string; amount: number }
   | { type: 'DEMOISELLE_STEAL'; playerId: string }
   | { type: 'CARTOGRAPHE_CHOOSE'; playerId: string; candidates: string[] }
   | { type: 'NAVIGATEUR_REDRAW'; playerId: string };
@@ -183,6 +187,9 @@ export type Action =
   // Passifs de phase (Plan 3c)
   | { type: 'MOINE_GIVE_ACTION'; playerId: string; targetId: string; amount: number }
   | { type: 'MOINE_SKIP'; playerId: string }
+  | { type: 'MARCHAND_PROPOSE'; playerId: string; targetId: string; amount: number }
+  | { type: 'MARCHAND_SKIP'; playerId: string }
+  | { type: 'MARCHAND_ANSWER'; playerId: string; accept: boolean }
   | { type: 'DEMOISELLE_STEAL_ACTION'; playerId: string; fromId: string }
   | { type: 'DEMOISELLE_DECLINE'; playerId: string }
   | { type: 'CARTOGRAPHE_PICK'; playerId: string; islandId: string }
@@ -221,7 +228,10 @@ export type GameEvent =
   | { type: 'PLAYER_REVIVED'; playerId: string; byPlayerId: string; gold: number }
   // Passifs de phase (Plan 3c) : revelation d'Ile interactive
   | { type: 'ISLAND_CHOSEN'; islandId: string; byPlayerId: string }
-  | { type: 'ISLAND_REDRAWN'; islandId: string; byPlayerId: string };
+  | { type: 'ISLAND_REDRAWN'; islandId: string; byPlayerId: string }
+  // Passifs de phase (Plan 3c) : echange de Carte Personnage du Marchand
+  | { type: 'PERSONA_TRADED'; marchandId: string; targetId: string; amount: number }
+  | { type: 'TRADE_REFUSED'; marchandId: string; targetId: string };
 
 export interface ApplyResult {
   state: GameState;

@@ -37,7 +37,7 @@ export function scanNavigationWindows(s: GameState): ActionRequest | null {
     const holder = s.players.find((p) => p.alive && p.character === charId);
     if (!holder) { s._naviIndex++; continue; }
     if (charId === 'moine') return { type: 'MOINE_GIVE', playerId: holder.id };
-    // 'marchand' : branche en Task 6 (placeholder : passer pour l'instant)
+    if (charId === 'marchand') return { type: 'MARCHAND_OFFER', playerId: holder.id };
     s._naviIndex++;
   }
   return null;
@@ -95,6 +95,97 @@ export function applyMoine(s: GameState, action: Action): GameEvent[] {
     events.push({ type: 'PASSIVE_TRIGGERED', passive: 'moine', playerId: moine.id });
   }
   finishNavigationWindow(s);
+  return events;
+}
+
+// ---------------------------------------------------------------------------
+// Marchand : echange de Carte Personnage negocie (fenetre Navigation)
+// ---------------------------------------------------------------------------
+//
+// Deux etapes : (a) le Marchand designe une cible + un montant offert, ou passe
+// (MARCHAND_OFFER) ; (b) la cible accepte/refuse (MARCHAND_RESPOND, posee a la
+// CIBLE). Si accepte : transfert d'or NEUTRAL (Marchand -> cible) + echange des
+// Cartes Personnage. L'echange a lieu AVANT le scan du Jour (`_callIndex` encore
+// a 0), donc le Marchand portant la nouvelle carte est appele normalement ce tour.
+// Le Gouverneur n'est pas echangeable (comme pour le Singe).
+
+/**
+ * Enumere les actions du Marchand : passer, ou proposer un echange a chaque cible
+ * vivante != lui et != Gouverneur. Une action representative par cible (montant
+ * min(1, son or)) ; `applyMarchandOffer` accepte tout montant valide 0..son or.
+ */
+export function enumerateMarchandOffer(s: GameState): Action[] {
+  const req = s.awaiting;
+  if (!req || req.type !== 'MARCHAND_OFFER') return [];
+  const me = req.playerId;
+  const m = s.players.find((p) => p.id === me);
+  const acts: Action[] = [{ type: 'MARCHAND_SKIP', playerId: me }];
+  if (!m) return acts;
+  for (const t of s.players.filter((p) => p.alive && p.id !== me && p.character !== 'gouverneur')) {
+    acts.push({ type: 'MARCHAND_PROPOSE', playerId: me, targetId: t.id, amount: Math.min(1, m.gold) });
+  }
+  return acts;
+}
+
+/** Enumere la reponse de la cible : accepter ou refuser l'echange. */
+export function enumerateMarchandRespond(s: GameState): Action[] {
+  const req = s.awaiting;
+  if (!req || req.type !== 'MARCHAND_RESPOND') return [];
+  return [
+    { type: 'MARCHAND_ANSWER', playerId: req.playerId, accept: true },
+    { type: 'MARCHAND_ANSWER', playerId: req.playerId, accept: false },
+  ];
+}
+
+/**
+ * Applique l'offre du Marchand : SKIP cloture la fenetre ; PROPOSE valide la cible
+ * (vivante, != lui, != Gouverneur) et le montant (0..son or), enregistre l'offre
+ * et pose la requete MARCHAND_RESPOND a la CIBLE.
+ */
+export function applyMarchandOffer(s: GameState, action: Action): GameEvent[] {
+  const req = s.awaiting;
+  if (!req || req.type !== 'MARCHAND_OFFER' || req.playerId !== action.playerId) throw new Error('Offre Marchand inattendue');
+  if (action.type === 'MARCHAND_SKIP') { finishNavigationWindow(s); return []; }
+  if (action.type !== 'MARCHAND_PROPOSE') throw new Error('Action Marchand invalide');
+  const m = s.players.find((p) => p.id === action.playerId)!;
+  const target = s.players.find((p) => p.id === action.targetId);
+  if (!target || !target.alive || target.id === m.id) throw new Error('Cible d echange invalide (Marchand)');
+  if (target.character === 'gouverneur') throw new Error('Le Gouverneur ne s echange pas');
+  if (!Number.isInteger(action.amount) || action.amount < 0 || action.amount > m.gold) throw new Error('Montant invalide (Marchand)');
+  s._marchandOffer = { marchandId: m.id, targetId: target.id, amount: action.amount };
+  s.awaiting = { type: 'MARCHAND_RESPOND', playerId: target.id, fromId: m.id, amount: action.amount };
+  return [];
+}
+
+/**
+ * Applique la reponse de la cible : si elle accepte, transfert d'or NEUTRAL puis
+ * echange des Cartes Personnage (PERSONA_TRADED) ; sinon TRADE_REFUSED, aucun
+ * echange. Dans les deux cas, clot la fenetre Marchand en avancant `_naviIndex`
+ * (la fenetre etait indexee sur le Marchand, pas sur la cible qui repond).
+ */
+export function applyMarchandAnswer(s: GameState, action: Action): GameEvent[] {
+  const req = s.awaiting;
+  if (!req || req.type !== 'MARCHAND_RESPOND' || req.playerId !== action.playerId) throw new Error('Reponse Marchand inattendue');
+  if (action.type !== 'MARCHAND_ANSWER') throw new Error('Action de reponse invalide');
+  const offer = s._marchandOffer!;
+  const m = s.players.find((p) => p.id === offer.marchandId)!;
+  const target = s.players.find((p) => p.id === offer.targetId)!;
+  const events: GameEvent[] = [];
+  if (action.accept) {
+    if (offer.amount > 0) {
+      changeGold(s, m, -offer.amount, events, 'NEUTRAL');
+      changeGold(s, target, +offer.amount, events, 'NEUTRAL');
+    }
+    const tmp = m.character; m.character = target.character; target.character = tmp;
+    events.push({ type: 'PERSONA_TRADED', marchandId: m.id, targetId: target.id, amount: offer.amount });
+  } else {
+    events.push({ type: 'TRADE_REFUSED', marchandId: m.id, targetId: target.id });
+  }
+  delete s._marchandOffer;
+  // La fenetre Marchand est close ; on rend la main a la machine de Navigation.
+  // `_naviIndex` pointe sur 'marchand' : avancer apres la fenetre.
+  s.awaiting = null;
+  s._naviIndex = (s._naviIndex ?? 0) + 1;
   return events;
 }
 
