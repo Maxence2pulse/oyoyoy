@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@colyseus/core": "^0.17.43",
     "@colyseus/schema": "^4.0.26",
+    "@colyseus/ws-transport": "^0.17.13",
     "@oye/ai": "*",
     "@oye/content": "*",
     "@oye/engine": "*",
