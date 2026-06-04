@@ -19,7 +19,7 @@ function player(id: string, name: string): PublicPlayer {
     gold: 5,
     maxGold: 10,
     alive: true,
-    character: null,
+    character: 'gouverneur',
     faction: null,
   };
 }
@@ -159,14 +159,14 @@ const ALL_EVENTS: PublicEvent[] = [
   { type: 'PLAYER_DIED', playerId: 'p2', cause: 'PLANCHE' },
   { type: 'GAME_OVER', winner: 'PIRATE' },
   { type: 'ABILITY_SKIPPED', playerId: 'p1', character: 'flibustier' },
-  { type: 'CHARACTER_SLEPT', targetId: 'p2', byPlayerId: null },
+  { type: 'CHARACTER_SLEPT', targetId: 'p2', byPlayerId: 'p1' },
   { type: 'CUISTOT_ROLLED', playerId: 'p1', roll: 4 },
   { type: 'PERSONA_SWAPPED', playerA: 'p1', playerB: 'p2' },
   { type: 'ORACLE_RESULT', playerId: 'p1', aboutId: 'p2', faction: 'NOBLE' },
-  { type: 'BEWITCHED', targetId: 'p2', byPlayerId: null },
-  { type: 'CHARMED', targetId: 'p2', voteTargetId: 'p3', byPlayerId: null },
+  { type: 'BEWITCHED', targetId: 'p2', byPlayerId: 'p1' },
+  { type: 'CHARMED', targetId: 'p2', voteTargetId: 'p3', byPlayerId: 'p1' },
   { type: 'PROTECTED', targetId: 'p2', byPlayerId: 'p1' },
-  { type: 'PROTECTION_REVEALED', targetId: 'p2', byPlayerId: null },
+  { type: 'PROTECTION_REVEALED', targetId: 'p2', byPlayerId: 'p1' },
   { type: 'FORCED_VOTE', voterId: 'p2', targetId: 'p3' },
   { type: 'REVOTE', reason: 'PROTECTION' },
   { type: 'PERSONA_GIVEN', fromId: 'p1', toId: 'p2' },
@@ -196,8 +196,11 @@ describe('eventText', () => {
     });
   }
 
-  it('acteur secret (byPlayerId null) affiche un acteur anonyme', () => {
-    const text = eventText({ type: 'CHARACTER_SLEPT', targetId: 'p2', byPlayerId: null }, v);
+  it('acteur secret (byPlayerId null) affiche un acteur anonyme (rendu defensif)', () => {
+    // Le serveur ne masque plus `byPlayerId` (acteur public), mais le rendu
+    // garde une branche defensive pour un acteur null : on la couvre via cast.
+    const ev = { type: 'CHARACTER_SLEPT', targetId: 'p2', byPlayerId: null } as unknown as GameEvent;
+    const text = eventText(ev, v);
     expect(text).toContain('Quelqu');
     expect(text).toContain('Bob');
   });

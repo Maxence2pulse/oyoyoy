@@ -1,10 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { createGame, advance, applyAction, enumerateLegalActions } from '@oye/engine';
 import type { GameState, PlayerState, GameEvent } from '@oye/engine';
-import type { Faction, CharacterId } from '@oye/content';
 import { RandomPolicy, HeuristicPolicy, playGame } from '@oye/ai';
 import { playerView, redactEvent } from './view.js';
-import type { PublicEvent } from './view.js';
 
 // ---------------------------------------------------------------------------
 // Helpers de fabrication d'etat a la main (pour des assertions ciblees).
@@ -61,21 +59,23 @@ describe('playerView — anti-fuite faction (groupe 1)', () => {
   });
 });
 
-describe('playerView — anti-fuite personnage (groupe 2)', () => {
-  it('ne revele JAMAIS le personnage d un vivant != viewer', () => {
+describe('playerView — personnage PUBLIC (groupe 2)', () => {
+  it('expose TOUJOURS le vrai personnage d un vivant != viewer (public)', () => {
     const players = [
       mkPlayer({ id: 'a', character: 'gouverneur' }),
       mkPlayer({ id: 'b', character: 'oracle' }),
       mkPlayer({ id: 'c', character: 'sorciere' }),
     ];
     const view = playerView(mkState(players), 'a');
-    expect(view.players.find((p) => p.id === 'b')!.character).toBeNull();
-    expect(view.players.find((p) => p.id === 'c')!.character).toBeNull();
+    expect(view.players.find((p) => p.id === 'b')!.character).toBe('oracle');
+    expect(view.players.find((p) => p.id === 'c')!.character).toBe('sorciere');
+    // Le personnage n'est jamais null, meme pour un vivant != viewer.
+    for (const p of view.players) expect(p.character).not.toBeNull();
   });
 });
 
 describe('playerView — revelation a la mort (groupe 3)', () => {
-  it('un mort a faction ET personnage non-null (revele a tous)', () => {
+  it('un mort a une faction non-null (personnage deja public)', () => {
     const players = [
       mkPlayer({ id: 'a', faction: 'PIRATE', character: 'gouverneur' }),
       mkPlayer({ id: 'b', faction: 'NOBLE', character: 'oracle', alive: false }),
@@ -131,11 +131,10 @@ describe('playerView — awaiting/legalActions (groupe 5)', () => {
   });
 });
 
-describe('redactEvent — events prives (groupe 6)', () => {
+describe('redactEvent — events revelant une FACTION sont prives (groupe 6)', () => {
   const privates: GameEvent[] = [
     { type: 'ORACLE_RESULT', playerId: 'a', aboutId: 'b', faction: 'NOBLE' },
     { type: 'FACTION_PEEKED', playerId: 'a', aboutId: 'b', faction: 'PIRATE' },
-    { type: 'PERSONA_PEEKED', playerId: 'a', aboutId: 'b', character: 'oracle' },
   ];
   for (const ev of privates) {
     it(`${ev.type} : visible par le destinataire, jamais par un tiers`, () => {
@@ -154,21 +153,10 @@ describe('redactEvent — events prives (groupe 6)', () => {
   });
 });
 
-describe('redactEvent — masquage d acteur (groupe 7)', () => {
-  it('BEWITCHED : byPlayerId masque (null) pour un tiers, complet pour l acteur', () => {
-    const ev: GameEvent = { type: 'BEWITCHED', targetId: 'b', byPlayerId: 'a' };
-    expect(redactEvent(ev, 'a')).toEqual(ev); // l acteur voit tout
-    const red = redactEvent(ev, 'c') as PublicEvent;
-    expect(red).not.toBeNull();
-    expect(red.type).toBe('BEWITCHED');
-    if (red.type === 'BEWITCHED') {
-      expect(red.targetId).toBe('b'); // effet conserve
-      expect(red.byPlayerId).toBeNull(); // acteur masque
-    }
-  });
-
-  it('les events a acteur secret masquent byPlayerId aux non-acteurs', () => {
+describe('redactEvent — events desormais PUBLICS (groupe 7)', () => {
+  it('les events a acteur (BEWITCHED, etc.) sont transmis a tous SANS masquage de byPlayerId', () => {
     const evs: GameEvent[] = [
+      { type: 'BEWITCHED', targetId: 'b', byPlayerId: 'a' },
       { type: 'CHARACTER_SLEPT', targetId: 'b', byPlayerId: 'a' },
       { type: 'CHARMED', targetId: 'b', voteTargetId: 'c', byPlayerId: 'a' },
       { type: 'PROTECTED', targetId: 'b', byPlayerId: 'a' },
@@ -176,25 +164,46 @@ describe('redactEvent — masquage d acteur (groupe 7)', () => {
       { type: 'PLAYER_REVIVED', playerId: 'b', byPlayerId: 'a', gold: 3 },
     ];
     for (const ev of evs) {
-      const red = redactEvent(ev, 'z') as Record<string, unknown>;
-      expect(red.byPlayerId).toBeNull();
-      // l acteur garde l info complete
+      // Transmis tel quel a tous : l acteur, comme un tiers.
       expect(redactEvent(ev, 'a')).toEqual(ev);
+      expect(redactEvent(ev, 'z')).toEqual(ev);
+      // byPlayerId n est PAS masque.
+      const red = redactEvent(ev, 'z') as Record<string, unknown>;
+      expect(red.byPlayerId).toBe('a');
+    }
+  });
+
+  it('les events prive-aux-participants sont desormais publics', () => {
+    const evs: GameEvent[] = [
+      { type: 'HERITAGE_BEQUEATHED', fromId: 'a', toId: 'b', character: 'oracle' },
+      { type: 'PERSONA_TRADED', marchandId: 'a', targetId: 'b', amount: 2 },
+      { type: 'TRADE_REFUSED', marchandId: 'a', targetId: 'b' },
+      { type: 'PERSONA_GIVEN', fromId: 'a', toId: 'b' },
+      { type: 'PERSONA_SWAPPED', playerA: 'a', playerB: 'b' },
+      { type: 'ISLAND_CHOSEN', islandId: 'ile', byPlayerId: 'a' },
+      { type: 'ISLAND_REDRAWN', islandId: 'ile', byPlayerId: 'a' },
+    ];
+    for (const ev of evs) {
+      expect(redactEvent(ev, 'a')).toEqual(ev);
+      expect(redactEvent(ev, 'b')).toEqual(ev);
+      expect(redactEvent(ev, 'z')).toEqual(ev); // un tiers les voit aussi
     }
   });
 });
 
-describe('redactEvent — events revelant un role (groupe 8)', () => {
+describe('redactEvent — events revelant un personnage sont PUBLICS (groupe 8)', () => {
   const roleEvents: GameEvent[] = [
     { type: 'PASSIVE_TRIGGERED', passive: 'capitaine', playerId: 'a' },
     { type: 'PASSIVE_SKIPPED', passive: 'capitaine', playerId: 'a' },
     { type: 'ABILITY_SKIPPED', playerId: 'a', character: 'oracle' },
     { type: 'CUISTOT_ROLLED', playerId: 'a', roll: 3 },
+    { type: 'PERSONA_PEEKED', playerId: 'a', aboutId: 'b', character: 'oracle' },
   ];
   for (const ev of roleEvents) {
-    it(`${ev.type} : transmis a playerId, JAMAIS a un tiers`, () => {
+    it(`${ev.type} : transmis a TOUS (personnage public)`, () => {
       expect(redactEvent(ev, 'a')).toEqual(ev);
-      expect(redactEvent(ev, 'b')).toBeNull();
+      expect(redactEvent(ev, 'b')).toEqual(ev);
+      expect(redactEvent(ev, 'z')).toEqual(ev);
     });
   }
 });
@@ -231,49 +240,33 @@ describe('playerView — aucun champ interne (groupe 9)', () => {
 });
 
 describe('playerView — invariant balaye sur partie reelle (groupe 10)', () => {
-  // Reconstruit, pour un viewer, l ensemble des faits faction/personnage des
-  // VIVANTS != viewer qui NE DOIVENT PAS apparaitre dans la vue.
-  function assertNoLivingLeak(state: GameState, viewerId: string): void {
-    const livingOthers = state.players.filter((p) => p.alive && p.id !== viewerId);
+  // Verifie qu aucune FACTION d un vivant != viewer ne fuite (le personnage est
+  // PUBLIC, donc autorise).
+  function assertNoLivingFactionLeak(state: GameState, viewerId: string): void {
     const view = playerView(state, viewerId);
 
-    // 1) players[] : aucune faction/personnage d un vivant != viewer.
+    // 1) players[] : aucune faction d un vivant != viewer ; mais le personnage
+    //    est public (toujours present, jamais null).
     for (const p of view.players) {
       if (p.id !== viewerId && p.alive) {
         expect(p.faction).toBeNull();
-        expect(p.character).toBeNull();
       }
+      expect(p.character).not.toBeNull();
     }
 
-    // 2) log : aucun event NE FUITE la faction/personnage d un vivant != viewer
-    //    A MOINS que le viewer soit un destinataire LEGITIME de l info (l event
-    //    lui etait adresse : il est l auteur/le peeker, ou un participant direct
-    //    de l echange — il a appris l info par une mecanique de jeu legale).
-    void livingOthers;
+    // 2) log : aucun event vu ne porte une `faction` revelant un vivant != viewer.
+    //    Les seuls events portant `faction` (ORACLE_RESULT/FACTION_PEEKED) sont
+    //    prives au peeker => ils ne sont presents QUE si playerId === viewer.
     for (const e of view.log) {
       const obj = e as Record<string, unknown>;
-
-      // a) Aucun event vu ne doit porter une `faction` revelant un vivant != viewer.
-      //    Les seuls events portant `faction` (ORACLE_RESULT/FACTION_PEEKED) sont
-      //    prives au peeker => ils ne sont presents QUE si playerId === viewer.
       if ('faction' in obj) {
         expect(obj.playerId).toBe(viewerId);
-      }
-
-      // b) Aucun event vu ne doit porter un `character` revelant un vivant != viewer,
-      //    sauf si le viewer est un destinataire legitime de cet event.
-      if ('character' in obj) {
-        const legitRecipient =
-          obj.playerId === viewerId || // ABILITY_SKIPPED / PERSONA_PEEKED (peeker)
-          obj.fromId === viewerId || // HERITAGE_BEQUEATHED (le mort qui legue)
-          obj.toId === viewerId; // HERITAGE_BEQUEATHED (le receveur)
-        expect(legitRecipient).toBe(true);
       }
     }
   }
 
   for (const seed of [1, 2, 3, 7, 11, 42]) {
-    it(`seed ${seed} : aucune fuite pour aucun viewer, a plusieurs instants`, () => {
+    it(`seed ${seed} : aucune fuite de faction pour aucun viewer, a plusieurs instants`, () => {
       const players = Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
       const policyFor = (id: string): { decide: typeof HeuristicPolicy.prototype.decide } => {
         const h = new HeuristicPolicy(seed * 31 + id.length);
@@ -288,21 +281,21 @@ describe('playerView — invariant balaye sur partie reelle (groupe 10)', () => 
           continue;
         }
         // Verifier l invariant pour TOUS les viewers a cet instant.
-        for (const p of s.players) assertNoLivingLeak(s, p.id);
+        for (const p of s.players) assertNoLivingFactionLeak(s, p.id);
         const pid = s.awaiting.playerId;
         const action = policyFor(pid).decide(s, pid);
         s = applyAction(s, action).state;
       }
       // Etat final.
-      for (const p of s.players) assertNoLivingLeak(s, p.id);
+      for (const p of s.players) assertNoLivingFactionLeak(s, p.id);
     });
   }
 
-  it('via playGame (issue de partie) : aucune fuite pour aucun viewer', () => {
+  it('via playGame (issue de partie) : aucune fuite de faction pour aucun viewer', () => {
     for (const seed of [5, 9, 13]) {
       const players = Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
       const result = playGame({ seed, players }, (id) => new RandomPolicy(seed + id.length), { maxSteps: 800 });
-      for (const p of result.state.players) assertNoLivingLeak(result.state, p.id);
+      for (const p of result.state.players) assertNoLivingFactionLeak(result.state, p.id);
     }
   });
 });

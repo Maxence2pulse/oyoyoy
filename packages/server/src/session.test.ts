@@ -4,7 +4,7 @@
 // sièges-bots dans GameRoom. On vérifie les invariants critiques :
 //   • la vue de l'humain n'attend JAMAIS un bot (settle a avancé tous les bots) ;
 //   • on peut piloter l'humain de bout en bout via legalActions sans exception ;
-//   • anti-triche bout-en-bout : aucune faction/personnage d'un vivant ≠ humain ;
+//   • anti-triche bout-en-bout : aucune faction d'un vivant ≠ humain (personnage public) ;
 //   • déterminisme : même seed → même déroulé ;
 //   • table 100 % bots : la partie se joue seule via start() (aucun submitAction).
 
@@ -26,14 +26,13 @@ function startWithOneHuman(humanId: string, seed: number, fillTo = 7): GameRoom 
 }
 
 /**
- * Anti-triche (style Task 1) : la vue de l'humain ne doit révéler NI faction NI
- * personnage d'un vivant ≠ l'humain. Les morts sont révélés (légitime).
+ * Anti-triche : la vue de l'humain ne doit révéler la FACTION d'aucun vivant ≠
+ * l'humain. Le personnage est PUBLIC (toujours visible). Les morts sont révélés.
  */
 function assertNoLivingLeak(view: PlayerView, humanId: string): void {
   for (const p of view.players) {
     if (p.id !== humanId && p.alive) {
       expect(p.faction).toBeNull();
-      expect(p.character).toBeNull();
     }
   }
 }

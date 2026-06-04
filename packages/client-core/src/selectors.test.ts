@@ -17,7 +17,7 @@ function player(overrides: Partial<PublicPlayer> & { id: string; name: string })
     gold: 5,
     maxGold: 10,
     alive: true,
-    character: null,
+    character: 'gouverneur',
     faction: null,
     ...overrides,
   };
@@ -35,8 +35,8 @@ function view(overrides: Partial<PlayerView> = {}): PlayerView {
     players: [
       // Moi : revele.
       player({ id: 'p1', name: 'Alice', character: 'flibustier', faction: 'PIRATE' }),
-      // Vivant != moi : redacted (null).
-      player({ id: 'p2', name: 'Bob' }),
+      // Vivant != moi : personnage PUBLIC, faction redacted (null).
+      player({ id: 'p2', name: 'Bob', character: 'sorciere' }),
       // Mort : revele.
       player({ id: 'p3', name: 'Carol', alive: false, character: 'oracle', faction: 'NOBLE' }),
     ],
@@ -80,10 +80,10 @@ describe('promptText', () => {
 });
 
 describe('seats', () => {
-  it('reflete la redaction : null pour un vivant qui n est pas moi', () => {
+  it('reflete la redaction : personnage PUBLIC, faction null pour un vivant qui n est pas moi', () => {
     const s = seats(view());
     const bob = s.find((x) => x.id === 'p2')!;
-    expect(bob.characterName).toBeNull();
+    expect(bob.characterName).toBe('La Sorciere Vaudou');
     expect(bob.factionName).toBeNull();
     expect(bob.isMe).toBe(false);
   });
