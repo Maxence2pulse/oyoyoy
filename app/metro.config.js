@@ -30,6 +30,15 @@ config.resolver.nodeModulesPaths = [
 // 3. Conserver la résolution hiérarchique (requise avec les workspaces npm).
 config.resolver.disableHierarchicalLookup = false;
 
+// 3bis. Conditions d'export pour `colyseus.js`.
+//    colyseus.js / @colyseus/httpie exposent une build `browser` (XMLHttpRequest,
+//    supportee par React Native) et une build `import`/Node (qui importe `https`).
+//    Par defaut Metro n'active `browser` que pour le web, donc sur Android/iOS il
+//    prend la build Node -> echec (`https` absent en RN). On active `browser` (et
+//    `react-native`) sur TOUTES les plateformes ; les paquets listant `browser`
+//    avant `import` dans leur map d'exports prennent alors la bonne build.
+config.resolver.unstable_conditionNames = ['react-native', 'browser', 'require', 'import'];
+
 // 4. Imports ESM en `.js` pointant vers des sources `.ts`.
 //    Les paquets @oye/* (content, client-core...) suivent la convention Node/tsc :
 //    `import './x.js'` alors que le fichier est `x.ts`. tsc et Node ESM savent
