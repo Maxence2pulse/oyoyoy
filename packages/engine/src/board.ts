@@ -36,6 +36,19 @@ export function contiguousTriosExcluding(s: GameState, excludeId: string): strin
   });
 }
 
+/** Vrai si `actorId` est l'un des deux voisins immediats de `targetId`. */
+export function areNeighbors(s: GameState, actorId: string, targetId: string): boolean {
+  const [left, right] = neighbors(s, targetId);
+  return actorId === left || actorId === right;
+}
+
+/** Vrai si `targetId` est un Amiral vivant immunise vis-a-vis de `actorId` (son voisin). */
+export function amiralImmuneFrom(s: GameState, actorId: string, targetId: string): boolean {
+  const target = s.players.find((p) => p.id === targetId);
+  if (!target || target.character !== 'amiral' || !target.alive) return false;
+  return areNeighbors(s, actorId, targetId);
+}
+
 export function lastTargetOf(s: GameState, character: CharacterId): string | undefined {
   return s.lastTargets?.[character];
 }

@@ -1,6 +1,6 @@
 // packages/engine/src/abilities.ts
 import type { Action, GameState, GameEvent, PlayerState } from './types.js';
-import { lastTargetOf, setLastTarget, contiguousTriosExcluding } from './board.js';
+import { lastTargetOf, setLastTarget, contiguousTriosExcluding, amiralImmuneFrom } from './board.js';
 import { changeGold } from './gold.js';
 import { enqueueAbilityLossOffers } from './passives.js';
 import { isVotableTarget } from './voting.js';
@@ -44,7 +44,7 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       if (action.character === 'cuistot') s.cuistotRoll = undefined;
       break;
     case 'CHARMEUR_SLEEP': {
-      const target = requireAliveTarget(s, action.targetId);
+      const target = requireTargetable(s, action.playerId, action.targetId);
       if (target.id === action.playerId) throw new Error('Le Charmeur ne peut pas s endormir lui-meme');
       if (lastTargetOf(s, 'charmeur') === target.id) throw new Error('Pas deux fois de suite la meme cible (Charmeur)');
       target.asleep = true;
@@ -58,20 +58,20 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
         changeGold(s, me, +1, events, 'GAIN');
       } else {
         if (!action.targetId) throw new Error('DRAIN requiert une cible');
-        const target = requireAliveTarget(s, action.targetId);
+        const target = requireTargetable(s, action.playerId, action.targetId);
         if (target.id === action.playerId) throw new Error('Le Gouverneur ne se draine pas lui-meme');
         damage(s, action.playerId, target, 2, events);
       }
       break;
     }
     case 'FLIBUSTIER_SHOOT': {
-      const target = requireAliveTarget(s, action.targetId);
+      const target = requireTargetable(s, action.playerId, action.targetId);
       if (target.id === action.playerId) throw new Error('Le Flibustier ne se tire pas dessus');
       damage(s, action.playerId, target, 3, events);
       break;
     }
     case 'MEDECIN_HEAL': {
-      const target = requireAliveTarget(s, action.targetId);
+      const target = requireTargetable(s, action.playerId, action.targetId);
       const heal = s.islandMods?.medecinCap ?? 3;
       changeGold(s, target, +heal, events, 'GAIN');
       break;
@@ -82,12 +82,15 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       );
       if (!valid) throw new Error('Trio invalide (doit etre 3 sieges contigus vivants, hors Canonniere)');
       for (const id of action.targetIds) {
+        if (amiralImmuneFrom(s, action.playerId, id)) throw new Error('Cible protegee par l Amiral (voisin immunise)');
+      }
+      for (const id of action.targetIds) {
         damage(s, action.playerId, s.players.find((p) => p.id === id)!, 1, events);
       }
       break;
     }
     case 'SINGE_SWAP': {
-      const target = requireAliveTarget(s, action.targetId);
+      const target = requireTargetable(s, action.playerId, action.targetId);
       if (target.id === action.playerId) throw new Error('Le Singe ne s echange pas avec lui-meme');
       if (target.character === 'gouverneur') throw new Error('Le Singe ne peut pas echanger avec le Gouverneur');
       if (lastTargetOf(s, 'singe') === target.id) throw new Error('Pas deux nuits de suite le meme joueur (Singe)');
@@ -98,13 +101,13 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       break;
     }
     case 'ORACLE_INSPECT': {
-      const target = requireAliveTarget(s, action.targetId);
+      const target = requireTargetable(s, action.playerId, action.targetId);
       if (target.id === action.playerId) throw new Error('L Oracle ne se consulte pas elle-meme');
       events.push({ type: 'ORACLE_RESULT', playerId: action.playerId, aboutId: target.id, faction: target.faction });
       break;
     }
     case 'VOLEUSE_STEAL': {
-      const victim = requireAliveTarget(s, action.fromId);
+      const victim = requireTargetable(s, action.playerId, action.fromId);
       if (victim.id === action.playerId) throw new Error('La Voleuse ne se vole pas elle-meme');
       const stolen = Math.min(2, victim.gold);
       const entries = Object.entries(action.allocations);
@@ -133,7 +136,7 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       break;
     }
     case 'CACHE_SANG_PROTECT': {
-      const target = requireAliveTarget(s, action.targetId);
+      const target = requireTargetable(s, action.playerId, action.targetId);
       if (target.id === action.playerId) throw new Error('Le Cache-Sang ne se protege pas lui-meme');
       if (lastTargetOf(s, 'cache_sang') === target.id) throw new Error('Pas deux fois de suite la meme cible (Cache-Sang)');
       target.protectedBy = action.playerId;
@@ -142,7 +145,7 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       break;
     }
     case 'SIRENE_CHARM': {
-      const target = requireAliveTarget(s, action.targetId);
+      const target = requireTargetable(s, action.playerId, action.targetId);
       if (target.id === action.playerId) throw new Error('La Sirene ne s envoute pas elle-meme');
       if (lastTargetOf(s, 'sirene') === target.id) throw new Error('Pas deux fois de suite la meme cible (Sirene)');
       if (!isVotableTarget(s, target.id, action.voteTargetId)) throw new Error('Cible de vote imposee invalide');
@@ -152,7 +155,7 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       break;
     }
     case 'SORCIERE_BEWITCH': {
-      const target = requireAliveTarget(s, action.targetId);
+      const target = requireTargetable(s, action.playerId, action.targetId);
       if (target.id === action.playerId) throw new Error('La Sorciere ne s ensorcelle pas elle-meme');
       if (lastTargetOf(s, 'sorciere') === target.id) throw new Error('Pas deux fois de suite la meme cible (Sorciere)');
       target.cannotVote = true;
@@ -189,7 +192,8 @@ export function enumerateAbilityActions(s: GameState): Action[] {
   if (!req || req.type !== 'ABILITY') return [];
   const me = req.playerId;
   const actions: Action[] = [{ type: 'ABILITY_SKIP', playerId: me, character: req.character }];
-  const aliveOthers = s.players.filter((p) => p.alive && p.id !== me);
+  // Garde Amiral : un voisin immediat ne peut pas le cibler (capacites ET votes).
+  const aliveOthers = s.players.filter((p) => p.alive && p.id !== me && !amiralImmuneFrom(s, me, p.id));
 
   const actor = s.players.find((p) => p.id === me);
   const mods = s.islandMods;
@@ -215,11 +219,13 @@ export function enumerateAbilityActions(s: GameState): Action[] {
       break;
     case 'medecin':
       for (const t of s.players.filter((p) => p.alive)) {
+        if (amiralImmuneFrom(s, me, t.id)) continue; // garde Amiral (decision #20 : meme le soin)
         actions.push({ type: 'MEDECIN_HEAL', playerId: me, character: 'medecin', targetId: t.id });
       }
       break;
     case 'canonniere':
       for (const trio of contiguousTriosExcluding(s, me)) {
+        if (trio.some((id) => amiralImmuneFrom(s, me, id))) continue; // garde Amiral : pas de trio touchant l'Amiral voisin
         actions.push({ type: 'CANONNIERE_FIRE', playerId: me, character: 'canonniere', targetIds: trio });
       }
       break;
@@ -287,5 +293,16 @@ function damage(s: GameState, attackerId: string, target: PlayerState, amount: n
 function requireAliveTarget(s: GameState, targetId: string): PlayerState {
   const t = s.players.find((p) => p.id === targetId);
   if (!t || !t.alive) throw new Error(`Cible invalide ou morte: ${targetId}`);
+  return t;
+}
+
+/**
+ * Comme `requireAliveTarget` mais rejette aussi une cible Amiral immunisee
+ * vis-a-vis de l'acteur (un de ses deux voisins immediats). Defense en profondeur
+ * pour rester coherent avec la garde de `enumerateAbilityActions`.
+ */
+function requireTargetable(s: GameState, actorId: string, targetId: string): PlayerState {
+  const t = requireAliveTarget(s, targetId);
+  if (amiralImmuneFrom(s, actorId, targetId)) throw new Error('Cible protegee par l Amiral (voisin immunise)');
   return t;
 }

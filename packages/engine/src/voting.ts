@@ -2,6 +2,7 @@
 import { createRng, roundSeed, TIEBREAK_SALT } from './rng.js';
 import { applyGoldDelta } from './gold.js';
 import { onDeath } from './passives.js';
+import { amiralImmuneFrom } from './board.js';
 import type { GameState, GameEvent, PlayerState } from './types.js';
 
 /** Joueurs sollicites pour voter : vivants, hors Gouverneur, dans l'ordre de table. */
@@ -16,7 +17,8 @@ function eligibleVoters(s: GameState): PlayerState[] {
  */
 export function isVotableTarget(s: GameState, voterId: string, targetId: string): boolean {
   const t = s.players.find((p) => p.id === targetId);
-  return !!t && t.alive && t.id !== voterId && t.character !== 'gouverneur' && s.islandMods?.sacrificedId !== targetId;
+  return !!t && t.alive && t.id !== voterId && t.character !== 'gouverneur' && s.islandMods?.sacrificedId !== targetId
+    && !amiralImmuneFrom(s, voterId, targetId);
 }
 
 /** Le prochain votant non encore passe (n'a ni vote ni decline). */
