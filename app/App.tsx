@@ -7,7 +7,7 @@
 // En local (simulateur iOS/Android sur la même machine) : 'ws://localhost:2567'
 
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { SafeAreaView, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useGame } from './src/net/useGame';
 import { LobbyScreen } from './src/screens/LobbyScreen';
@@ -35,7 +35,7 @@ export default function App(): React.JSX.Element {
   const { state, send, connected } = useGame(DEFAULT_SERVER_URL, DEFAULT_NAME);
 
   return (
-    <View style={styles.conteneur}>
+    <SafeAreaView style={styles.conteneur}>
       <StatusBar style="light" />
 
       {state.view !== null ? (
@@ -50,7 +50,7 @@ export default function App(): React.JSX.Element {
           send={send}
         />
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
