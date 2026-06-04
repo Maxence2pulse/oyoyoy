@@ -8,7 +8,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { PublicPlayer } from '@oye/server';
 import { characterCard } from '../assets/cards';
-import { COLORS } from '../theme';
+import { COLORS, FONTS } from '../theme';
 import { GameCard } from './GameCard';
 import { Glow } from './Glow';
 import { GoldCounter } from './GoldCounter';
@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 4,
   },
   name: {
-    fontWeight: '700',
+    fontFamily: FONTS.title,
     color: COLORS.bone,
     textAlign: 'center',
   },

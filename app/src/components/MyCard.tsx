@@ -1,14 +1,15 @@
 // MyCard.tsx — Ma grande Carte Personnage : art, ruban de faction, or, hérités.
 //
 // La vue n'est jamais redacted pour soi (myCharacter / myFaction non-null).
-// Léger flottement d'idle (Animated.loop translateY). Or animé via GoldCounter.
+// Carte STATIQUE (plus de flottement) ; reste tappable pour le zoom. Or animé
+// via GoldCounter. Titres en Cinzel (DA gravée).
 
-import React, { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { characterName, factionName } from '@oye/client-core';
 import type { PlayerView } from '@oye/server';
 import { characterCard } from '../assets/cards';
-import { COLORS, FACTION_COLORS, RADIUS } from '../theme';
+import { COLORS, FACTION_COLORS, FONTS, RADIUS } from '../theme';
 import { GameCard } from './GameCard';
 import { GoldCounter } from './GoldCounter';
 
@@ -25,34 +26,19 @@ export function MyCard({ view, width = 180, onPress }: MyCardProps): React.JSX.E
   const orMax = moi?.maxGold ?? 0;
   const hérités = view.myInheritedCharacters.map((id) => characterName(id));
 
-  const float = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(float, { toValue: 1, duration: 2200, useNativeDriver: true }),
-        Animated.timing(float, { toValue: 0, duration: 2200, useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [float]);
-
-  const translateY = float.interpolate({ inputRange: [0, 1], outputRange: [0, -8] });
   const factionColor = FACTION_COLORS[view.myFaction] ?? COLORS.gold;
 
   return (
     <View style={styles.wrap}>
-      <Animated.View style={{ transform: [{ translateY }] }}>
-        <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Ma carte">
-          <GameCard source={characterCard(view.myCharacter)} width={width} highlighted />
-          {/* Ruban de faction */}
-          <View style={[styles.ribbon, { backgroundColor: factionColor }]}>
-            <Text style={styles.ribbonText} numberOfLines={1}>
-              {factionName(view.myFaction)}
-            </Text>
-          </View>
-        </Pressable>
-      </Animated.View>
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Ma carte">
+        <GameCard source={characterCard(view.myCharacter)} width={width} highlighted />
+        {/* Ruban de faction */}
+        <View style={[styles.ribbon, { backgroundColor: factionColor }]}>
+          <Text style={styles.ribbonText} numberOfLines={1}>
+            {factionName(view.myFaction)}
+          </Text>
+        </View>
+      </Pressable>
 
       <Text style={styles.charName}>{characterName(view.myCharacter)}</Text>
 
@@ -94,7 +80,7 @@ const styles = StyleSheet.create({
   },
   ribbonText: {
     color: COLORS.parchment,
-    fontWeight: '800',
+    fontFamily: FONTS.title,
     fontSize: 13,
     letterSpacing: 0.5,
     textShadowColor: 'rgba(0,0,0,0.6)',
@@ -103,8 +89,8 @@ const styles = StyleSheet.create({
   },
   charName: {
     color: COLORS.goldBright,
+    fontFamily: FONTS.display,
     fontSize: 18,
-    fontWeight: '800',
     letterSpacing: 0.5,
   },
   goldRow: {
@@ -126,7 +112,7 @@ const styles = StyleSheet.create({
   },
   chipText: {
     color: COLORS.bone,
+    fontFamily: FONTS.body,
     fontSize: 11,
-    fontWeight: '600',
   },
 });

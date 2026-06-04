@@ -6,7 +6,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Image, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { COIN } from '../assets/cards';
-import { COLORS } from '../theme';
+import { COLORS, FONTS } from '../theme';
 
 interface GoldCounterProps {
   value: number;
@@ -65,10 +65,10 @@ const styles = StyleSheet.create({
   },
   gold: {
     color: COLORS.goldBright,
-    fontWeight: '800',
+    fontFamily: FONTS.title,
   },
   max: {
     color: COLORS.goldDim,
-    fontWeight: '600',
+    fontFamily: FONTS.body,
   },
 });

@@ -48,3 +48,17 @@ export const RADIUS = {
   panel: 14,
   pill: 999,
 } as const;
+
+/**
+ * Familles de police Cinzel (serif romaine gravée — colle à la DA des cartes).
+ * Chargées dans App.tsx via @expo-google-fonts/cinzel. Si non chargées, RN
+ * retombe sur la police système (texte toujours lisible).
+ *  - display : grands titres (victoire, lobby)
+ *  - title   : en-têtes / valeurs de bandeau / boutons
+ *  - body    : libellés secondaires (Cinzel régulier)
+ */
+export const FONTS = {
+  display: 'Cinzel_900Black',
+  title: 'Cinzel_700Bold',
+  body: 'Cinzel_400Regular',
+} as const;

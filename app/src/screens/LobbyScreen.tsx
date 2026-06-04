@@ -10,7 +10,7 @@ import type { ClientMessage } from '@oye/client-core';
 import type { PlayerView } from '@oye/server';
 import { CARD_BACK } from '../assets/cards';
 import { GameCard } from '../components/GameCard';
-import { COLORS, RADIUS } from '../theme';
+import { COLORS, FONTS, RADIUS } from '../theme';
 
 interface LobbyScreenProps {
   view: PlayerView | null;
@@ -136,7 +136,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 34,
-    fontWeight: '900',
+    fontFamily: FONTS.display,
     color: COLORS.goldBright,
     textAlign: 'center',
     letterSpacing: 1,
@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
   },
   startText: {
     fontSize: 17,
-    fontWeight: '900',
+    fontFamily: FONTS.title,
     color: '#2a1d05',
     letterSpacing: 0.5,
   },

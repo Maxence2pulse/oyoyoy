@@ -1,33 +1,47 @@
-// ActionFeed.tsx — Narration animée des événements, un à la fois, clic-pour-avancer.
+// ActionFeed.tsx — Narration animée des CONSÉQUENCES, une à la fois, clic-pour-avancer.
 //
-// Présente les NOUVEAUX events de `view.log` un par un, au centre, avec une
-// icône (emoji) + le texte FR de `eventText`. Tap n'importe où sur l'overlay =
-// event suivant ; quand la file est vide, l'overlay disparaît.
+// Présente les NOUVEAUX events de `view.log` un par un, au centre, sur un panneau
+// parchemin (DA). Au lieu d'un simple « X utilise sa capacité », on rend la
+// CONSÉQUENCE graphiquement :
+//   - GOLD_CHANGED  → nom du joueur affecté + gros +N (or) / −N (cramoisi) + pièce
+//   - PLAYER_DIED   → ☠️ « {nom} est éliminé »
+//   - PLAYER_REVIVED→ ✨ « {nom} ressuscité (N or) »
+//   - GOLD/PERSONA_SWAPPED → 🔄 « {A} ⇄ {B} »
+//   - autres        → icône + texte FR de eventText
+// Les no-ops purs (ABILITY_SKIPPED / PASSIVE_SKIPPED) sont dé-emphasés (petit,
+// passe vite). Tap n'importe où = event suivant ; file vide → overlay masqué.
 //
-// NOTE (multijoueur) : ce séquencement est purement LOCAL — il rythme l'affichage
-// sur CE client uniquement, il ne bloque PAS le serveur ni les autres joueurs.
-// Acceptable pour l'instant.
+// NOTE (multijoueur) : séquencement purement LOCAL — il rythme l'affichage sur
+// CE client, sans bloquer le serveur ni les autres joueurs.
 //
-// Robustesse : à la première vue reçue, on initialise `shownCount` à la longueur
-// du log (on ne rejoue pas tout l'historique au join). On garde contre le
-// démontage et les logs vides.
+// Robustesse : à la 1re vue, `shownCount` = longueur du log (on ne rejoue pas
+// l'historique). Défensif contre démontage, logs vides, ids inconnus.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
 import { eventText } from '@oye/client-core';
 import type { PlayerView, PublicEvent } from '@oye/server';
-import { COLORS, RADIUS } from '../theme';
+import { COLORS, FONTS, RADIUS } from '../theme';
+import { COIN, PARCH_PANEL } from '../assets/cards';
 
 interface ActionFeedProps {
   view: PlayerView;
 }
 
+/** Nom d'un joueur depuis son id (repli « ? » si inconnu). */
+function nameOf(view: PlayerView, id: string | undefined | null): string {
+  if (!id) return '?';
+  return view.players.find((p) => p.id === id)?.name ?? '?';
+}
+
+/** Les no-ops purs sont rendus discrètement (petit / passent vite). */
+function isNoop(event: PublicEvent): boolean {
+  return event.type === 'ABILITY_SKIPPED' || event.type === 'PASSIVE_SKIPPED';
+}
+
 /** Emoji par type d'event (défaut ⚓). Couvre les types saillants. */
 function iconFor(event: PublicEvent): string {
   switch (event.type) {
-    case 'GOLD_CHANGED':
-      // Gain vs perte selon le delta.
-      return event.delta >= 0 ? '💰' : '💸';
     case 'PLAYER_DIED':
       return '☠️';
     case 'PLAYER_REVIVED':
@@ -55,7 +69,7 @@ function iconFor(event: PublicEvent): string {
     case 'PERSONA_GIVEN':
     case 'PERSONA_TRADED':
     case 'PERSONAS_SHUFFLED':
-      return '🌀';
+      return '🔄';
     case 'CHARMED':
       return '💕';
     case 'BEWITCHED':
@@ -75,6 +89,70 @@ function iconFor(event: PublicEvent): string {
       return '⚡';
     default:
       return '⚓';
+  }
+}
+
+/**
+ * Rendu graphique du CORPS d'un event (la « conséquence »). Pour les events
+ * riches on compose un visuel dédié ; sinon on retombe sur le texte FR.
+ */
+function EventBody({ event, view }: { event: PublicEvent; view: PlayerView }): React.JSX.Element {
+  switch (event.type) {
+    case 'GOLD_CHANGED': {
+      const positif = event.delta >= 0;
+      const signe = positif ? '+' : '−';
+      const montant = Math.abs(event.delta);
+      return (
+        <View style={styles.goldBody}>
+          <Text style={styles.affectedName} numberOfLines={1}>
+            {nameOf(view, event.playerId)}
+          </Text>
+          <View style={styles.goldDelta}>
+            <Text style={[styles.deltaText, positif ? styles.deltaGain : styles.deltaLoss]}>
+              {signe}
+              {montant}
+            </Text>
+            <Image source={COIN} style={styles.coinBig} resizeMode="contain" />
+          </View>
+          <Text style={styles.goldTotal}>Trésor : {event.gold} or</Text>
+        </View>
+      );
+    }
+
+    case 'PLAYER_DIED':
+      return (
+        <Text style={styles.bodyText}>
+          <Text style={styles.bodyName}>{nameOf(view, event.playerId)}</Text> est éliminé.
+        </Text>
+      );
+
+    case 'PLAYER_REVIVED':
+      return (
+        <Text style={styles.bodyText}>
+          <Text style={styles.bodyName}>{nameOf(view, event.playerId)}</Text> ressuscité ({event.gold} or).
+        </Text>
+      );
+
+    case 'GOLD_SWAPPED':
+    case 'PERSONA_SWAPPED':
+      return (
+        <View style={styles.swapBody}>
+          <Text style={styles.bodyName} numberOfLines={1}>
+            {nameOf(view, event.playerA)}
+          </Text>
+          <Text style={styles.swapArrow}>⇄</Text>
+          <Text style={styles.bodyName} numberOfLines={1}>
+            {nameOf(view, event.playerB)}
+          </Text>
+        </View>
+      );
+
+    default:
+      return (
+        <Text style={styles.bodyText} numberOfLines={4}>
+          {eventText(event, view)}
+        </Text>
+      );
   }
 }
 
@@ -141,6 +219,7 @@ export function ActionFeed({ view }: ActionFeedProps): React.JSX.Element | null 
   const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] });
   const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
   const remaining = queue.length - 1;
+  const noop = isNoop(front);
 
   return (
     <Pressable
@@ -149,19 +228,33 @@ export function ActionFeed({ view }: ActionFeedProps): React.JSX.Element | null 
       accessibilityRole="button"
       accessibilityLabel="Événement suivant"
     >
-      <View style={styles.dim} pointerEvents="none" />
-      <Animated.View
-        style={[styles.banner, { opacity: anim, transform: [{ translateY }, { scale }] }]}
-      >
-        <Text style={styles.icon}>{iconFor(front)}</Text>
-        <Text style={styles.text} numberOfLines={4}>
-          {eventText(front, view)}
-        </Text>
-        <View style={styles.footer}>
-          <Text style={styles.next}>Suivant ›</Text>
-          {remaining > 0 && <Text style={styles.count}>+{remaining}</Text>}
-        </View>
-      </Animated.View>
+      <View style={[styles.dim, noop && styles.dimLight]} pointerEvents="none" />
+
+      {noop ? (
+        // No-op : mention discrète, sans grand panneau.
+        <Animated.View style={[styles.noopChip, { opacity: anim, transform: [{ scale }] }]}>
+          <Text style={styles.noopText} numberOfLines={2}>
+            {eventText(front, view)}
+          </Text>
+          <Text style={styles.noopNext}>toucher pour continuer</Text>
+        </Animated.View>
+      ) : (
+        <Animated.View style={[styles.bannerWrap, { opacity: anim, transform: [{ translateY }, { scale }] }]}>
+          <ImageBackground
+            source={PARCH_PANEL}
+            style={styles.banner}
+            imageStyle={styles.bannerImg}
+            resizeMode="stretch"
+          >
+            <Text style={styles.icon}>{iconFor(front)}</Text>
+            <EventBody event={front} view={view} />
+            <View style={styles.footer}>
+              <Text style={styles.next}>Suivant ›</Text>
+              {remaining > 0 && <Text style={styles.count}>+{remaining}</Text>}
+            </View>
+          </ImageBackground>
+        </Animated.View>
+      )}
     </Pressable>
   );
 }
@@ -178,34 +271,101 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(4,8,14,0.72)',
   },
-  banner: {
-    backgroundColor: COLORS.panelRaised,
-    borderRadius: RADIUS.panel,
-    paddingHorizontal: 24,
-    paddingVertical: 22,
+  dimLight: {
+    backgroundColor: 'rgba(4,8,14,0.35)',
+  },
+  // Panneau parchemin (events riches)
+  bannerWrap: {
     marginHorizontal: 28,
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 1.5,
+    maxWidth: 380,
+    borderRadius: RADIUS.panel,
+    borderWidth: 2,
     borderColor: COLORS.borderGold,
+    overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.6,
     shadowRadius: 14,
     elevation: 14,
-    maxWidth: 360,
+  },
+  banner: {
+    paddingHorizontal: 28,
+    paddingVertical: 24,
+    alignItems: 'center',
+    gap: 12,
+    minWidth: 240,
+  },
+  bannerImg: {
+    borderRadius: RADIUS.panel,
   },
   icon: {
-    fontSize: 52,
+    fontSize: 50,
     textAlign: 'center',
   },
-  text: {
+  bodyText: {
+    fontFamily: FONTS.body,
     fontSize: 16,
-    color: COLORS.parchment,
-    fontWeight: '700',
+    color: '#2a1d05',
     textAlign: 'center',
-    lineHeight: 22,
+    lineHeight: 23,
   },
+  bodyName: {
+    fontFamily: FONTS.title,
+    color: '#5a3a0e',
+  },
+  // GOLD_CHANGED
+  goldBody: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  affectedName: {
+    fontFamily: FONTS.title,
+    fontSize: 17,
+    color: '#3a2810',
+    maxWidth: 280,
+  },
+  goldDelta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  deltaText: {
+    fontFamily: FONTS.display,
+    fontSize: 44,
+    letterSpacing: 1,
+    textShadowColor: 'rgba(0,0,0,0.35)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 3,
+  },
+  deltaGain: {
+    color: '#9a6a12',
+  },
+  deltaLoss: {
+    color: COLORS.danger,
+  },
+  coinBig: {
+    width: 38,
+    height: 38,
+  },
+  goldTotal: {
+    fontFamily: FONTS.body,
+    fontSize: 12,
+    color: '#6b4a1e',
+  },
+  // SWAPPED
+  swapBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+  },
+  swapArrow: {
+    fontFamily: FONTS.display,
+    fontSize: 26,
+    color: '#7a4a12',
+  },
+  // Pied
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -213,20 +373,44 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   next: {
-    fontSize: 13,
-    color: COLORS.gold,
-    fontWeight: '800',
+    fontFamily: FONTS.title,
+    fontSize: 12,
+    color: '#6b4a1e',
     textTransform: 'uppercase',
     letterSpacing: 1.5,
   },
   count: {
+    fontFamily: FONTS.title,
     fontSize: 12,
-    color: COLORS.muted,
-    fontWeight: '700',
-    backgroundColor: 'rgba(0,0,0,0.35)',
+    color: COLORS.parchment,
+    backgroundColor: 'rgba(60,40,16,0.85)',
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: RADIUS.pill,
     overflow: 'hidden',
+  },
+  // No-op discret
+  noopChip: {
+    backgroundColor: 'rgba(20,35,58,0.92)',
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    marginHorizontal: 40,
+    alignItems: 'center',
+    gap: 2,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  noopText: {
+    fontFamily: FONTS.body,
+    fontSize: 13,
+    color: COLORS.muted,
+    textAlign: 'center',
+  },
+  noopNext: {
+    fontFamily: FONTS.body,
+    fontSize: 10,
+    color: COLORS.faint,
+    fontStyle: 'italic',
   },
 });

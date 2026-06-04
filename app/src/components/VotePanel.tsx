@@ -7,7 +7,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { votePanel } from '@oye/client-core';
 import type { PlayerView } from '@oye/server';
-import { COLORS, RADIUS } from '../theme';
+import { COLORS, FONTS, RADIUS } from '../theme';
 
 interface VotePanelProps {
   view: PlayerView;
@@ -65,14 +65,14 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 16,
-    fontWeight: '800',
+    fontFamily: FONTS.title,
     color: COLORS.dangerBright,
     letterSpacing: 0.5,
   },
   cost: {
     fontSize: 13,
     color: COLORS.gold,
-    fontWeight: '700',
+    fontFamily: FONTS.title,
   },
   empty: {
     fontSize: 13,

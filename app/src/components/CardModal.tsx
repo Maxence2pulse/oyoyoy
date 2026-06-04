@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import type { CharacterId, Faction } from '@oye/content';
 import { characterCard } from '../assets/cards';
-import { COLORS, FACTION_COLORS, RADIUS } from '../theme';
+import { COLORS, FACTION_COLORS, FONTS, RADIUS } from '../theme';
 import { GameCard } from './GameCard';
 
 /** Donnée minimale d'une carte zoomée. faction null = inconnue (ne pas afficher). */
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
   name: {
     color: COLORS.goldBright,
     fontSize: 24,
-    fontWeight: '900',
+    fontFamily: FONTS.display,
     letterSpacing: 0.5,
     textAlign: 'center',
     textShadowColor: 'rgba(0,0,0,0.6)',
@@ -149,13 +149,13 @@ const styles = StyleSheet.create({
   },
   factionText: {
     fontSize: 16,
-    fontWeight: '800',
+    fontFamily: FONTS.title,
     color: COLORS.parchment,
   },
   hint: {
     marginTop: 4,
     fontSize: 12,
+    fontFamily: FONTS.body,
     color: COLORS.muted,
-    fontStyle: 'italic',
   },
 });

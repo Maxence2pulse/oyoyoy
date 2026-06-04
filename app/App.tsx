@@ -10,6 +10,12 @@ import React from 'react';
 import { SafeAreaView, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
+import {
+  useFonts,
+  Cinzel_400Regular,
+  Cinzel_700Bold,
+  Cinzel_900Black,
+} from '@expo-google-fonts/cinzel';
 import { useGame } from './src/net/useGame';
 import { LobbyScreen } from './src/screens/LobbyScreen';
 import { GameScreen } from './src/screens/GameScreen';
@@ -35,6 +41,9 @@ const DEFAULT_NAME = 'Joueur';
 
 export default function App(): React.JSX.Element {
   const { state, send, connected } = useGame(DEFAULT_SERVER_URL, DEFAULT_NAME);
+  // On charge Cinzel mais on N'ATTEND PAS : l'app s'affiche tout de suite
+  // (la police système sert de repli jusqu'au chargement). Évite l'écran blanc.
+  useFonts({ Cinzel_400Regular, Cinzel_700Bold, Cinzel_900Black });
 
   return (
     <LinearGradient colors={[COLORS.bgTop, COLORS.bgBottom]} style={styles.gradient}>

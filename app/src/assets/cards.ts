@@ -49,6 +49,12 @@ export const CARD_BACK: ImageSourcePropType = require('../../assets/cards/ui/bac
 export const COIN: ImageSourcePropType = require('../../assets/cards/ui/coin.webp');
 /** Ancre (accent / pictogramme). */
 export const ANCHOR: ImageSourcePropType = require('../../assets/cards/ui/anchor.webp');
+/** Parchemin bannière (paysage) — pour le header / bandeaux. */
+export const PARCH_BANNER: ImageSourcePropType = require('../../assets/cards/ui/parch_banner.webp');
+/** Parchemin détouré (transparent) — pour panneaux / boutons. */
+export const PARCH_PANEL: ImageSourcePropType = require('../../assets/cards/ui/parch_panel.webp');
+/** Parchemin plateau — fond texture optionnel. */
+export const PARCH_BG: ImageSourcePropType = require('../../assets/cards/ui/parch_bg.webp');
 
 /** Image de la Carte Personnage `id`, ou le dos de carte si inconnue/absente (null = face cachee). */
 export function characterCard(id: CharacterId | null | undefined): ImageSourcePropType {

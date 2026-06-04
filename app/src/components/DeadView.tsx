@@ -7,7 +7,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import { seats } from '@oye/client-core';
 import type { PlayerView } from '@oye/server';
-import { COLORS, RADIUS } from '../theme';
+import { COLORS, FONTS, RADIUS } from '../theme';
 
 interface DeadViewProps {
   view: PlayerView;
@@ -58,7 +58,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 16,
-    fontWeight: '800',
+    fontFamily: FONTS.title,
     color: '#c084fc',
     marginBottom: 8,
     letterSpacing: 0.5,

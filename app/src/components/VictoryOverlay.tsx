@@ -8,7 +8,7 @@ import { Animated, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { factionName } from '@oye/client-core';
 import type { Faction } from '@oye/content';
-import { COLORS, FACTION_COLORS } from '../theme';
+import { COLORS, FACTION_COLORS, FONTS } from '../theme';
 
 interface VictoryOverlayProps {
   winner: Faction;
@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
   },
   victory: {
     fontSize: 44,
-    fontWeight: '900',
+    fontFamily: FONTS.display,
     color: COLORS.goldBright,
     letterSpacing: 2,
     textShadowColor: 'rgba(0,0,0,0.6)',
@@ -76,11 +76,12 @@ const styles = StyleSheet.create({
   },
   factionText: {
     fontSize: 22,
-    fontWeight: '800',
+    fontFamily: FONTS.title,
     color: COLORS.parchment,
   },
   sub: {
     fontSize: 16,
+    fontFamily: FONTS.body,
     color: COLORS.bone,
   },
 });
