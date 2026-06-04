@@ -43,6 +43,7 @@ function addDeclined(s: GameState, id: string): void {
   if (!s._declined.includes(id)) s._declined.push(id);
 }
 
+/** Ouvre le vote de la Planche : initialise `s.vote`, vide les declinants, pose la 1ere attente. */
 export function openVote(s: GameState): void {
   const cost = s.islandMods?.voteCostOverride ?? 1;
   s.vote = { voters: [], ballots: {}, cost };
@@ -60,9 +61,59 @@ function promptNext(s: GameState): void {
       resolveForcedVote(s, next);
       continue; // passer au votant suivant
     }
+    // Demoiselle (passif Plan 3c) : si elle ne peut pas payer son vote (or <= cout),
+    // on lui propose de voler 1 or a un joueur ayant >=2 pour financer son vote.
+    // Sans cible de vol valide, elle est traitee comme une declinante.
+    const cost = s.vote!.cost;
+    if (next.character === 'demoiselle' && next.gold <= cost) {
+      if (hasStealTarget(s, next.id)) {
+        s.awaiting = { type: 'DEMOISELLE_STEAL', playerId: next.id };
+        return;
+      }
+      addDeclined(s, next.id);
+      continue; // pas de vol possible -> decline
+    }
     s.awaiting = { type: 'VOTE_DECLARE', playerId: next.id };
     return;
   }
+}
+
+/** Un joueur vivant ayant >=2 or, distinct de la Demoiselle (pour lui voler 1). */
+function hasStealTarget(s: GameState, demoiselleId: string): boolean {
+  return s.players.some((p) => p.alive && p.id !== demoiselleId && p.gold >= 2);
+}
+
+/**
+ * Vol de la Demoiselle : transfere 1 or d'une victime (vivante, >=2 or) vers elle,
+ * puis enchaine sur sa declaration de vote (elle a maintenant de quoi payer si elle
+ * partait de 1 or : 1+1=2 > cout 1).
+ */
+export function applyDemoiselleSteal(s: GameState, playerId: string, fromId: string): GameEvent[] {
+  if (s.awaiting?.type !== 'DEMOISELLE_STEAL' || s.awaiting.playerId !== playerId) {
+    throw new Error('Vol Demoiselle inattendu');
+  }
+  const dem = s.players.find((p) => p.id === playerId)!;
+  const victim = s.players.find((p) => p.id === fromId);
+  if (!victim || !victim.alive || victim.id === playerId || victim.gold < 2) {
+    throw new Error('Cible de vol invalide (Demoiselle)');
+  }
+  const events: GameEvent[] = [];
+  applyGoldDelta(s, victim, -1, events);
+  applyGoldDelta(s, dem, +1, events);
+  events.push({ type: 'PASSIVE_TRIGGERED', passive: 'demoiselle', playerId: dem.id });
+  // Elle peut maintenant payer son vote : enchainer sur la declaration.
+  s.awaiting = { type: 'VOTE_DECLARE', playerId };
+  return events;
+}
+
+/** Refus de la Demoiselle (ou aucun vol souhaite) : elle est marquee declinante. */
+export function applyDemoiselleDecline(s: GameState, playerId: string): GameEvent[] {
+  if (s.awaiting?.type !== 'DEMOISELLE_STEAL' || s.awaiting.playerId !== playerId) {
+    throw new Error('Refus Demoiselle inattendu');
+  }
+  addDeclined(s, playerId);
+  promptNext(s);
+  return [];
 }
 
 /** Resout le vote force d'un envoute (Sirene) : il paie s'il le peut, sinon il decline. */

@@ -143,7 +143,8 @@ export type ActionRequest =
   | { type: 'GOUVERNEUR_TIEBREAK'; playerId: string }
   | { type: 'PASSIVE'; playerId: string; offer: PassiveOffer }
   // Passifs de phase (Plan 3c)
-  | { type: 'MOINE_GIVE'; playerId: string };
+  | { type: 'MOINE_GIVE'; playerId: string }
+  | { type: 'DEMOISELLE_STEAL'; playerId: string };
 
 /** Une action soumise par un joueur. */
 export type Action =
@@ -175,7 +176,9 @@ export type Action =
   | { type: 'BANQUIER_GAIN'; playerId: string }
   // Passifs de phase (Plan 3c)
   | { type: 'MOINE_GIVE_ACTION'; playerId: string; targetId: string; amount: number }
-  | { type: 'MOINE_SKIP'; playerId: string };
+  | { type: 'MOINE_SKIP'; playerId: string }
+  | { type: 'DEMOISELLE_STEAL_ACTION'; playerId: string; fromId: string }
+  | { type: 'DEMOISELLE_DECLINE'; playerId: string };
 
 export type GameEvent =
   | { type: 'GAME_CREATED'; round: number }

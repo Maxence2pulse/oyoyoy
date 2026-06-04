@@ -1,5 +1,5 @@
 // packages/engine/src/actions.ts
-import { declareVote, castVote, governorTiebreak, isVotableTarget } from './voting.js';
+import { declareVote, castVote, governorTiebreak, isVotableTarget, applyDemoiselleSteal, applyDemoiselleDecline } from './voting.js';
 import { applyAbility, isAbilityAction, enumerateAbilityActions } from './abilities.js';
 import { applyPassive, isPassiveAction, enumeratePassiveActions } from './passives.js';
 import { applyMoine, enumerateMoineActions } from './phase-passives.js';
@@ -30,6 +30,12 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
         break;
       case 'GOUVERNEUR_TIEBREAK':
         events.push(...governorTiebreak(s, action.playerId, action.targetId));
+        break;
+      case 'DEMOISELLE_STEAL_ACTION':
+        events.push(...applyDemoiselleSteal(s, action.playerId, action.fromId));
+        break;
+      case 'DEMOISELLE_DECLINE':
+        events.push(...applyDemoiselleDecline(s, action.playerId));
         break;
     }
   }
@@ -74,6 +80,14 @@ export function enumerateLegalActions(state: GameState, playerId: string): Actio
     case 'GOUVERNEUR_TIEBREAK': {
       const tie = state._planche_tie ?? [];
       return tie.map((targetId) => ({ type: 'GOUVERNEUR_TIEBREAK', playerId, targetId }));
+    }
+    case 'DEMOISELLE_STEAL': {
+      const me = a.playerId;
+      const acts: Action[] = [{ type: 'DEMOISELLE_DECLINE', playerId: me }];
+      for (const v of state.players.filter((p) => p.alive && p.id !== me && p.gold >= 2)) {
+        acts.push({ type: 'DEMOISELLE_STEAL_ACTION', playerId: me, fromId: v.id });
+      }
+      return acts;
     }
   }
 }
