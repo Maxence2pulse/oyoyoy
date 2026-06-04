@@ -6,6 +6,7 @@ import { openVote, resolveVoteIfReady } from './voting.js';
 import { applyIslandEffect } from './island-effects.js';
 import { defaultIslandMods } from './gold.js';
 import { drainInterrupts } from './passives.js';
+import { applyNavigationStartGains } from './phase-passives.js';
 import type { GameState, GameEvent, ActionRequest } from './types.js';
 import type { CharacterId } from '@oye/content';
 
@@ -44,6 +45,9 @@ export function advance(state: GameState): GameState {
         // currentIsland===null), afin qu'advance s'arrete sur la Decouverte pour
         // que les joueurs voient la carte avant la Navigation.
         if (s.currentIsland === null) drawIsland(s);
+        // Gains de debut de Navigation (Mendiante) — sautes si la Navigation
+        // n'a pas lieu ce tour (Vents contraires).
+        if (!s.islandMods?.skipNavigation) applyNavigationStartGains(s, s.log);
         enter(s, 'NAVIGATION');
         break;
       }
