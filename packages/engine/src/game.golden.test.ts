@@ -53,6 +53,11 @@ function driveTowardNobleVictory(s: GameState, onStep?: (s: GameState) => void):
       const legal = enumerateLegalActions(s, a.playerId);
       const wanted = legal.find((x) => x.type === 'GOUVERNEUR_TIEBREAK' && x.targetId === target);
       s = applyAction(s, wanted ?? legal[0]!).state;
+    } else {
+      // Plan 3d : l'Equipage Maudit (et toute autre requete hors perimetre Plan 1)
+      // est passe via la premiere action legale (EQUIPAGE_PASS en tete).
+      const legal = enumerateLegalActions(s, a.playerId);
+      s = applyAction(s, legal[0]!).state;
     }
     onStep?.(s);
   }

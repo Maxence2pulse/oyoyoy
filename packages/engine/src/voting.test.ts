@@ -119,6 +119,11 @@ describe('vote vanilla', () => {
     expect(s.players.find((p) => p.id === a!.id)!.alive).toBe(false);
     expect(s.players.find((p) => p.id === b!.id)!.alive).toBe(true);
     expect(s.log.some((e) => e.type === 'PLAYER_DIED' && e.playerId === a!.id && e.cause === 'PLANCHE')).toBe(true);
+    // Equipage Maudit (Plan 3d) : un mort existe -> le dernier mort (a) joue une
+    // action mineure apres la Planche, avant le nouveau tour. On la passe.
+    expect(s.awaiting?.type).toBe('EQUIPAGE_MAUDIT_ACTION');
+    expect(s.awaiting?.playerId).toBe(a!.id);
+    s = applyAction(s, { type: 'EQUIPAGE_PASS', playerId: a!.id }).state;
     // Partie avancee : nouveau tour (round 3, Decouverte) avec awaiting null.
     expect(s.round).toBe(3);
     expect(s.awaiting).toBeNull();

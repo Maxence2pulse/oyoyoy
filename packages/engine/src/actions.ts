@@ -3,6 +3,7 @@ import { declareVote, castVote, governorTiebreak, isVotableTarget, applyDemoisel
 import { applyAbility, isAbilityAction, enumerateAbilityActions } from './abilities.js';
 import { applyPassive, isPassiveAction, enumeratePassiveActions } from './passives.js';
 import { applyMoine, enumerateMoineActions, applyCartographe, applyNavigateur, applyMarchandOffer, applyMarchandAnswer, enumerateMarchandOffer, enumerateMarchandRespond } from './phase-passives.js';
+import { applyEquipage, enumerateEquipageActions } from './equipage.js';
 import { advance } from './phases.js';
 import type { Action, ApplyResult, GameEvent, GameState } from './types.js';
 
@@ -26,6 +27,8 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
     }
   } else if (isAbilityAction(action)) {
     events.push(...applyAbility(s, action));
+  } else if (isEquipageAction(action)) {
+    events.push(...applyEquipage(s, action));
   } else {
     switch (action.type) {
       case 'VOTE_DECLARE':
@@ -68,6 +71,16 @@ function isPhasePassiveAction(action: Action): boolean {
   );
 }
 
+/** Vrai pour les actions de l'Equipage Maudit (Plan 3d). */
+function isEquipageAction(action: Action): boolean {
+  return (
+    action.type === 'EQUIPAGE_PASS' ||
+    action.type === 'EQUIPAGE_OFFRANDE' ||
+    action.type === 'EQUIPAGE_MARQUE'
+    // ECHANGE/MURMURE ajoutes en Task 3
+  );
+}
+
 /** Enumere les actions legales d'un joueur donne dans l'etat courant (pour l'IA et les tests). */
 export function enumerateLegalActions(state: GameState, playerId: string): Action[] {
   const a = state.awaiting;
@@ -77,6 +90,7 @@ export function enumerateLegalActions(state: GameState, playerId: string): Actio
   if (a.type === 'MOINE_GIVE') return enumerateMoineActions(state);
   if (a.type === 'MARCHAND_OFFER') return enumerateMarchandOffer(state);
   if (a.type === 'MARCHAND_RESPOND') return enumerateMarchandRespond(state);
+  if (a.type === 'EQUIPAGE_MAUDIT_ACTION') return enumerateEquipageActions(state);
 
   switch (a.type) {
     case 'VOTE_DECLARE': {

@@ -5,6 +5,7 @@ import { deriveWinner } from './victory.js';
 import { openVote, resolveVoteIfReady } from './voting.js';
 import { defaultIslandMods } from './gold.js';
 import { drainInterrupts } from './passives.js';
+import { hasDead, dernierMort } from './equipage.js';
 import {
   applyNavigationStartGains,
   scanNavigationWindows,
@@ -125,6 +126,12 @@ export function advance(state: GameState): GameState {
             openVote(s);
             return s;
           }
+          // Equipage Maudit : apres la Planche, le dernier mort joue une action mineure.
+          // Une seule fois par tour (_equipageDone), apres la 2e Planche si Kraken.
+          if (!s._equipageDone && hasDead(s)) {
+            const last = dernierMort(s);
+            if (last) { s.awaiting = { type: 'EQUIPAGE_MAUDIT_ACTION', playerId: last }; return s; }
+          }
           startNextRound(s);
           return s; // un nouveau tour est un point d'arret (ile tiree, awaiting null)
         }
@@ -176,6 +183,7 @@ function startNextRound(s: GameState): void {
   s._planche_done = false;
   s._planche_tie = undefined;
   s._plancheCount = 0;
+  s._equipageDone = false; // l'Equipage Maudit ne joue qu'une fois par tour
   s._callIndex = 0;
   s._naviIndex = undefined;
   s._islandStage = undefined;

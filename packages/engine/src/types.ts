@@ -138,6 +138,10 @@ export interface GameState {
   _marchandOffer?: { marchandId: string; targetId: string; amount: number };
   /** Ordre chronologique des morts (ids), pour le « dernier mort ». */
   deathOrder?: string[];
+  /** Equipage Maudit : vrai une fois l'action jouee ce tour (reinitialise chaque tour). */
+  _equipageDone?: boolean;
+  /** Cible de la derniere Offrande (jamais deux fois de suite ; persiste entre tours). */
+  _equipageLastOffrande?: string;
 }
 
 export interface VoteState {
@@ -162,7 +166,9 @@ export type ActionRequest =
   | { type: 'MARCHAND_RESPOND'; playerId: string; fromId: string; amount: number }
   | { type: 'DEMOISELLE_STEAL'; playerId: string }
   | { type: 'CARTOGRAPHE_CHOOSE'; playerId: string; candidates: string[] }
-  | { type: 'NAVIGATEUR_REDRAW'; playerId: string };
+  | { type: 'NAVIGATEUR_REDRAW'; playerId: string }
+  // Equipage Maudit (Plan 3d) : le dernier mort joue une action mineure apres la Planche.
+  | { type: 'EQUIPAGE_MAUDIT_ACTION'; playerId: string };
 
 /** Une action soumise par un joueur. */
 export type Action =
@@ -204,7 +210,12 @@ export type Action =
   | { type: 'DEMOISELLE_STEAL_ACTION'; playerId: string; fromId: string }
   | { type: 'DEMOISELLE_DECLINE'; playerId: string }
   | { type: 'CARTOGRAPHE_PICK'; playerId: string; islandId: string }
-  | { type: 'NAVIGATEUR_DECISION'; playerId: string; redraw: boolean };
+  | { type: 'NAVIGATEUR_DECISION'; playerId: string; redraw: boolean }
+  // Equipage Maudit (Plan 3d) : actions du dernier mort apres la Planche.
+  | { type: 'EQUIPAGE_OFFRANDE'; playerId: string; targetId: string }
+  | { type: 'EQUIPAGE_MARQUE'; playerId: string; targetId: string }
+  | { type: 'EQUIPAGE_PASS'; playerId: string };
+  // Echange/Murmure ajoutes en Task 3
 
 export type GameEvent =
   | { type: 'GAME_CREATED'; round: number }
@@ -239,6 +250,8 @@ export type GameEvent =
   | { type: 'PLAYER_REVIVED'; playerId: string; byPlayerId: string; gold: number }
   // Heritage Maudit (Plan 3d)
   | { type: 'HERITAGE_BEQUEATHED'; fromId: string; toId: string; character: CharacterId }
+  // Equipage Maudit (Plan 3d)
+  | { type: 'EQUIPAGE_ACTION'; action: string; playerId: string }
   // Passifs de phase (Plan 3c) : revelation d'Ile interactive
   | { type: 'ISLAND_CHOSEN'; islandId: string; byPlayerId: string }
   | { type: 'ISLAND_REDRAWN'; islandId: string; byPlayerId: string }
