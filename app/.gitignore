@@ -1,0 +1,16 @@
+# Dépendances
+node_modules/
+
+# Expo
+.expo/
+.expo-shared/
+dist/
+web-build/
+
+# Build natif
+ios/
+android/
+
+# Divers
+*.log
+.DS_Store
