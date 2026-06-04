@@ -4,7 +4,7 @@
 import type { CharacterId, Faction } from '@oye/content';
 import type { Action } from '@oye/engine';
 import type { PlayerView } from '@oye/server';
-import { actionLabel, characterName, factionName, nameOf } from './labels.js';
+import { actionLabel, characterName, factionName, islandName, nameOf } from './labels.js';
 
 /** Vrai si c'est au viewer d'agir (la vue ne porte une requete que pour lui). */
 export function isMyTurn(view: PlayerView): boolean {
@@ -91,6 +91,209 @@ export function deadList(view: PlayerView): SeatVM[] {
 /** Un bouton par action legale, avec son libelle FR. */
 export function actionButtons(view: PlayerView): { action: Action; label: string }[] {
   return view.legalActions.map((action) => ({ action, label: actionLabel(action, view) }));
+}
+
+// --- Groupement des actions par VERBE (+ cible) ---------------------------
+//
+// `enumerateLegalActions` renvoie UNE action par (verbe, cible) : l'UI plate
+// affiche donc N boutons « Charmer Bob », « Charmer Carol »… On regroupe ici par
+// VERBE FR (sans la cible) pour que l'UI montre UN bouton « Charmer » qui ouvre
+// un sélecteur de cible. Pur, déterministe, défensif (jamais de crash sur un
+// type inconnu — repli « Agir »).
+
+/** Une option dans un groupe : l'action concrète + sa cible (joueur/île) résolue. */
+export interface ActionOption {
+  action: Action;
+  /** Id de la cible principale (joueur/île), ou clé synthétique pour les multi-cibles ; null si sans cible. */
+  targetId: string | null;
+  /** Libellé humain de la cible (nom de joueur / d'île / paire), ou null si sans cible. */
+  targetLabel: string | null;
+}
+
+/** Un groupe d'options partageant le même verbe FR. */
+export interface ActionGroup {
+  key: string;
+  verb: string;
+  options: ActionOption[];
+}
+
+/**
+ * Verbe FR d'une action SANS sa cible (ex. SIRENE_CHARM → « Charmer »).
+ * Switch exhaustif-par-intention avec repli « Agir » : ne CRASHE jamais sur un
+ * type inconnu (pas d'assertNever ici — robustesse UI prioritaire).
+ */
+export function actionVerb(action: Action): string {
+  switch (action.type) {
+    case 'ABILITY_SKIP':
+    case 'PASSIVE_SKIP':
+    case 'EQUIPAGE_PASS':
+    case 'MOINE_SKIP':
+    case 'MARCHAND_SKIP':
+    case 'HERITAGE_SKIP':
+    case 'DEMOISELLE_DECLINE':
+      return 'Passer';
+    case 'CHARMEUR_SLEEP':
+      return 'Endormir';
+    case 'GOUVERNEUR_ACTION':
+      return action.mode === 'DRAIN' ? 'Drainer' : 'Gagner 1 or';
+    case 'FLIBUSTIER_SHOOT':
+      return 'Tirer (−3 or)';
+    case 'MEDECIN_HEAL':
+      return 'Soigner';
+    case 'CANONNIERE_FIRE':
+      return 'Canonner (trio)';
+    case 'CUISTOT_DISTRIBUTE':
+      return 'Répartir le butin';
+    case 'VOLEUSE_STEAL':
+      return 'Voler';
+    case 'ORACLE_INSPECT':
+      return 'Sonder';
+    case 'SINGE_SWAP':
+      return 'Échanger';
+    case 'SORCIERE_BEWITCH':
+      return 'Ensorceler';
+    case 'SIRENE_CHARM':
+      return 'Charmer';
+    case 'CACHE_SANG_PROTECT':
+      return 'Protéger';
+    case 'VOTE_DECLARE':
+      return action.willVote ? 'Voter' : 'Ne pas voter';
+    case 'VOTE_TARGET':
+      return 'Envoyer à la Planche';
+    case 'GOUVERNEUR_TIEBREAK':
+      return 'Condamner';
+    case 'PIRATE_VENGEUR_STRIKE':
+      return 'Frapper (−5)';
+    case 'ANGE_GARDIEN_REVIVE':
+      return 'Ressusciter';
+    case 'CAPITAINE_TAKE':
+      return 'Prendre 1 or';
+    case 'MAITRE_POUDRE_SPEND':
+      return 'Aggraver la perte';
+    case 'GARDIEN_ANCRE_ABSORB':
+      return 'Encaisser à sa place';
+    case 'BANQUIER_GAIN':
+      return 'Gagner +1 (ne plus voter)';
+    case 'HERITAGE_BEQUEST':
+      return 'Léguer ma carte';
+    case 'MOINE_GIVE_ACTION':
+      return 'Donner de l\'or';
+    case 'MARCHAND_PROPOSE':
+      return 'Proposer un échange';
+    case 'MARCHAND_ANSWER':
+      return action.accept ? 'Accepter' : 'Refuser';
+    case 'DEMOISELLE_STEAL_ACTION':
+      return 'Voler 1 or';
+    case 'CARTOGRAPHE_PICK':
+      return 'Choisir l\'île';
+    case 'NAVIGATEUR_DECISION':
+      return action.redraw ? 'Re-tirer (−1 or)' : 'Garder l\'île';
+    case 'EQUIPAGE_OFFRANDE':
+      return 'Offrande (+1)';
+    case 'EQUIPAGE_MARQUE':
+      return 'Marque (−1)';
+    case 'EQUIPAGE_ECHANGE':
+      return 'Échange obscur';
+    case 'EQUIPAGE_MURMURE':
+      return 'Murmure';
+    default:
+      return 'Agir';
+  }
+}
+
+/**
+ * Cible principale d'une action : son id (joueur/île ou clé synthétique pour les
+ * multi-cibles) + un libellé humain. `{id:null,label:null}` pour les actions
+ * sans cible (passer, gagner, déclarations de vote, réponses oui/non…).
+ * Défensif : repli sur l'id brut si le joueur est introuvable.
+ */
+export function actionTarget(action: Action, view: PlayerView): { id: string | null; label: string | null } {
+  const who = (id: string): string => nameOf(view, id);
+  const none = { id: null, label: null };
+  switch (action.type) {
+    // Cible = un joueur (champ standard `targetId`).
+    case 'CHARMEUR_SLEEP':
+    case 'FLIBUSTIER_SHOOT':
+    case 'MEDECIN_HEAL':
+    case 'ORACLE_INSPECT':
+    case 'SINGE_SWAP':
+    case 'SORCIERE_BEWITCH':
+    case 'SIRENE_CHARM':
+    case 'CACHE_SANG_PROTECT':
+    case 'VOTE_TARGET':
+    case 'GOUVERNEUR_TIEBREAK':
+    case 'PIRATE_VENGEUR_STRIKE':
+    case 'MOINE_GIVE_ACTION':
+    case 'MARCHAND_PROPOSE':
+    case 'EQUIPAGE_OFFRANDE':
+    case 'EQUIPAGE_MARQUE':
+      return { id: action.targetId, label: who(action.targetId) };
+
+    // GOUVERNEUR_ACTION : cible uniquement en mode DRAIN (targetId optionnel).
+    case 'GOUVERNEUR_ACTION':
+      return action.targetId !== undefined
+        ? { id: action.targetId, label: who(action.targetId) }
+        : none;
+
+    // Cible = un joueur via un champ alternatif.
+    case 'VOLEUSE_STEAL':
+    case 'DEMOISELLE_STEAL_ACTION':
+      return { id: action.fromId, label: who(action.fromId) };
+    case 'HERITAGE_BEQUEST':
+      return { id: action.receiverId, label: who(action.receiverId) };
+    case 'ANGE_GARDIEN_REVIVE':
+      return { id: action.deadId, label: who(action.deadId) };
+    case 'CAPITAINE_TAKE':
+      return { id: action.killerId, label: who(action.killerId) };
+    case 'MAITRE_POUDRE_SPEND':
+    case 'GARDIEN_ANCRE_ABSORB':
+      return { id: action.victimId, label: who(action.victimId) };
+
+    // Cible = une île (pick valide même si ce n'est pas un joueur).
+    case 'CARTOGRAPHE_PICK':
+      return { id: action.islandId, label: islandName(action.islandId) };
+
+    // Multi-cibles : clé synthétique pour distinguer les options.
+    case 'CANONNIERE_FIRE':
+      return {
+        id: action.targetIds.join('+'),
+        label: action.targetIds.map((id) => who(id)).join(', '),
+      };
+    case 'EQUIPAGE_ECHANGE':
+      return { id: `${action.aId}+${action.bId}`, label: `${who(action.aId)} ⇄ ${who(action.bId)}` };
+    case 'EQUIPAGE_MURMURE':
+      return {
+        id: `${action.viewerId}>${action.aboutId}`,
+        label: `${who(action.viewerId)} → ${who(action.aboutId)}`,
+      };
+
+    // Sans cible.
+    default:
+      return none;
+  }
+}
+
+/**
+ * Regroupe `view.legalActions` par VERBE (ordre de première apparition). Chaque
+ * groupe porte ses `options` (action + cible). Un groupe à 1 option SANS cible
+ * → bouton direct ; un groupe dont les options ont une cible → bouton-verbe qui
+ * ouvre un sélecteur.
+ */
+export function actionGroups(view: PlayerView): ActionGroup[] {
+  const groups: ActionGroup[] = [];
+  const byVerb = new Map<string, ActionGroup>();
+  for (const action of view.legalActions) {
+    const verb = actionVerb(action);
+    const { id, label } = actionTarget(action, view);
+    let group = byVerb.get(verb);
+    if (group === undefined) {
+      group = { key: verb, verb, options: [] };
+      byVerb.set(verb, group);
+      groups.push(group);
+    }
+    group.options.push({ action, targetId: id, targetLabel: label });
+  }
+  return groups;
 }
 
 /** Panneau de vote agrege par nom de cible, ou null hors vote. */

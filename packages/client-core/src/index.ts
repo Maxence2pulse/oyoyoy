@@ -19,12 +19,15 @@ export {
 } from './labels.js';
 
 // Selecteurs UI.
-export type { SeatVM } from './selectors.js';
+export type { SeatVM, ActionOption, ActionGroup } from './selectors.js';
 export {
   isMyTurn,
   promptText,
   seats,
   deadList,
   actionButtons,
+  actionGroups,
+  actionVerb,
+  actionTarget,
   votePanel,
 } from './selectors.js';

@@ -13,7 +13,8 @@
 // @oye/client-core ; les visuels de conséquence lisent les champs d'event.
 
 import React, { useState } from 'react';
-import { ImageBackground, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   characterName,
   factionName,
@@ -23,7 +24,6 @@ import {
 import type { ClientMessage } from '@oye/client-core';
 import type { PlayerView, PublicPlayer } from '@oye/server';
 import { COLORS, FONTS, RADIUS } from '../theme';
-import { PARCH_BANNER } from '../assets/cards';
 import { SeatCard } from '../components/SeatCard';
 import { MyCard } from '../components/MyCard';
 import { ActionBar } from '../components/ActionBar';
@@ -98,36 +98,38 @@ export function GameScreen({ view, send }: GameScreenProps): React.JSX.Element {
 
   return (
     <View style={styles.root}>
-      {/* Bandeau-parchemin phase / tour / île (texture + or gravé). */}
-      <ImageBackground
-        source={PARCH_BANNER}
-        style={styles.banner}
-        imageStyle={styles.bannerImg}
-        resizeMode="stretch"
-      >
+      {/* Bandeau propre : navy translucide, fines bordures dorées, léger glacis or, Cinzel. */}
+      <View style={styles.banner}>
+        <LinearGradient
+          colors={['rgba(224,176,74,0.10)', 'rgba(224,176,74,0.02)']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
         <View style={styles.bannerCol}>
           <Text style={styles.bannerLabel}>Phase</Text>
-          <Text style={styles.bannerValue} numberOfLines={1}>
+          <Text style={styles.bannerValue} numberOfLines={2}>
             {phaseLabel(view.phase)}
           </Text>
         </View>
         <View style={styles.bannerDivider} />
         <View style={styles.bannerColNarrow}>
           <Text style={styles.bannerLabel}>Tour</Text>
-          <Text style={styles.bannerValue}>{view.round}</Text>
+          <Text style={styles.bannerValue} numberOfLines={1}>{view.round}</Text>
         </View>
         {nomÎle !== null && (
           <>
             <View style={styles.bannerDivider} />
             <View style={[styles.bannerCol, styles.bannerColWide]}>
               <Text style={styles.bannerLabel}>Île</Text>
-              <Text style={[styles.bannerValue, styles.islandValue]} numberOfLines={1}>
+              <Text style={[styles.bannerValue, styles.islandValue]} numberOfLines={2}>
                 {nomÎle}
               </Text>
             </View>
           </>
         )}
-      </ImageBackground>
+      </View>
 
       {/* Zone adversaires : grandes cartes en scroll HORIZONTAL. */}
       <View style={styles.seatArea}>
@@ -179,54 +181,56 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 10,
   },
-  // Bandeau-parchemin
+  // Bandeau propre (navy translucide + bordures dorées)
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 18,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
     borderRadius: RADIUS.panel,
     overflow: 'hidden',
-    borderWidth: 1.5,
-    borderColor: COLORS.borderGold,
-    minHeight: 60,
-  },
-  bannerImg: {
-    borderRadius: RADIUS.panel,
+    backgroundColor: 'rgba(10,19,31,0.92)',
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: COLORS.gold,
+    minHeight: 58,
   },
   bannerCol: {
     alignItems: 'center',
     flex: 1,
+    paddingHorizontal: 2,
   },
   bannerColNarrow: {
     alignItems: 'center',
-    width: 56,
+    width: 44,
   },
   bannerColWide: {
-    flex: 1.5,
+    flex: 1.4,
   },
   bannerDivider: {
     width: 1,
-    height: 30,
-    backgroundColor: COLORS.borderGold,
-    opacity: 0.6,
-    marginHorizontal: 10,
+    height: 34,
+    backgroundColor: COLORS.gold,
+    opacity: 0.35,
+    marginHorizontal: 8,
   },
   bannerLabel: {
     fontFamily: FONTS.body,
     fontSize: 9,
-    color: '#6b4a1e',
+    color: COLORS.gold,
     textTransform: 'uppercase',
     letterSpacing: 1.5,
     marginBottom: 2,
   },
   bannerValue: {
     fontFamily: FONTS.title,
-    fontSize: 15,
-    color: '#3a2810',
+    fontSize: 13,
+    lineHeight: 16,
+    color: COLORS.parchment,
+    textAlign: 'center',
   },
   islandValue: {
-    color: '#7a4a12',
+    color: COLORS.goldBright,
   },
   // Zone adversaires : prend tout l'espace flexible restant.
   seatArea: {

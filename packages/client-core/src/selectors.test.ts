@@ -7,6 +7,7 @@ import {
   seats,
   deadList,
   actionButtons,
+  actionGroups,
   votePanel,
 } from './selectors.js';
 
@@ -123,6 +124,67 @@ describe('actionButtons', () => {
   });
   it('vide si aucune action legale', () => {
     expect(actionButtons(view())).toEqual([]);
+  });
+});
+
+describe('actionGroups', () => {
+  it('collapse plusieurs SIRENE_CHARM (cibles differentes) en UN groupe « Charmer » avec N options', () => {
+    const v = view({
+      legalActions: [
+        { type: 'SIRENE_CHARM', playerId: 'p1', character: 'sirene', targetId: 'p2', voteTargetId: 'p3' },
+        { type: 'SIRENE_CHARM', playerId: 'p1', character: 'sirene', targetId: 'p3', voteTargetId: 'p2' },
+      ],
+    });
+    const g = actionGroups(v);
+    expect(g).toHaveLength(1);
+    expect(g[0]!.verb).toBe('Charmer');
+    expect(g[0]!.options).toHaveLength(2);
+    expect(g[0]!.options.map((o) => o.targetLabel)).toEqual(['Bob', 'Carol']);
+    expect(g[0]!.options[0]!.targetId).toBe('p2');
+  });
+
+  it('ABILITY_SKIP → groupe « Passer » à une seule option, targetId null', () => {
+    const v = view({
+      legalActions: [{ type: 'ABILITY_SKIP', playerId: 'p1', character: 'flibustier' }],
+    });
+    const g = actionGroups(v);
+    expect(g).toHaveLength(1);
+    expect(g[0]!.verb).toBe('Passer');
+    expect(g[0]!.options).toHaveLength(1);
+    expect(g[0]!.options[0]!.targetId).toBeNull();
+    expect(g[0]!.options[0]!.targetLabel).toBeNull();
+  });
+
+  it('GOUVERNEUR GAIN + DRAINs → deux groupes (« Gagner 1 or » sans cible, « Drainer » avec cibles)', () => {
+    const v = view({
+      legalActions: [
+        { type: 'GOUVERNEUR_ACTION', playerId: 'p1', character: 'gouverneur', mode: 'GAIN' },
+        { type: 'GOUVERNEUR_ACTION', playerId: 'p1', character: 'gouverneur', mode: 'DRAIN', targetId: 'p2' },
+        { type: 'GOUVERNEUR_ACTION', playerId: 'p1', character: 'gouverneur', mode: 'DRAIN', targetId: 'p3' },
+      ],
+    });
+    const g = actionGroups(v);
+    expect(g.map((x) => x.verb)).toEqual(['Gagner 1 or', 'Drainer']);
+    const gain = g[0]!;
+    expect(gain.options).toHaveLength(1);
+    expect(gain.options[0]!.targetId).toBeNull();
+    const drain = g[1]!;
+    expect(drain.options).toHaveLength(2);
+    expect(drain.options.map((o) => o.targetLabel)).toEqual(['Bob', 'Carol']);
+  });
+
+  it('CARTOGRAPHE_PICK → groupe avec libellés de noms d\'île', () => {
+    const v = view({
+      legalActions: [
+        { type: 'CARTOGRAPHE_PICK', playerId: 'p1', islandId: 'caverne_doree' },
+        { type: 'CARTOGRAPHE_PICK', playerId: 'p1', islandId: 'ile_reconfort' },
+      ],
+    });
+    const g = actionGroups(v);
+    expect(g).toHaveLength(1);
+    expect(g[0]!.verb).toBe('Choisir l\'île');
+    expect(g[0]!.options.map((o) => o.targetLabel)).toEqual(['Caverne doree', 'Ile du Reconfort']);
+    expect(g[0]!.options[0]!.targetId).toBe('caverne_doree');
   });
 });
 

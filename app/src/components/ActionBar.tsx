@@ -1,19 +1,22 @@
-// ActionBar.tsx — Boutons d'action légaux (uniquement quand c'est mon tour).
+// ActionBar.tsx — Boutons d'action légaux, GROUPÉS PAR VERBE (mon tour seulement).
 //
-// Utilise `actionButtons(view)` (libellés FR testés). TOUTES les actions sont
-// visibles d'un coup : les plaques s'enroulent (flexWrap) au lieu de défiler,
-// rien n'est tronqué. Chaque plaque est un parchemin doré (texture PARCH_PANEL
-// + dégradé d'or + bordure dorée + texte Cinzel), avec un « pop » à l'appui.
+// `enumerateLegalActions` renvoie une action par (verbe, cible). On les regroupe
+// via `actionGroups(view)` : UN bouton par verbe (« Charmer », « Drainer »…).
+//   - groupe à 1 option SANS cible (Passer, Gagner 1 or…) → envoi direct.
+//   - sinon → ouvre un TargetPicker pour choisir la cible (joueur / île / paire).
+//
+// VISUEL : plaques sombres premium (navy translucide + fine bordure dorée +
+// léger glacis doré + Cinzel). AUCUNE texture parchemin bitmap.
 
-import React, { useRef } from 'react';
-import { Animated, ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { actionButtons, isMyTurn } from '@oye/client-core';
-import type { ClientMessage } from '@oye/client-core';
+import { actionGroups, isMyTurn } from '@oye/client-core';
+import type { ActionGroup, ClientMessage } from '@oye/client-core';
 import type { Action } from '@oye/engine';
 import type { PlayerView } from '@oye/server';
 import { COLORS, FONTS, RADIUS } from '../theme';
-import { PARCH_PANEL } from '../assets/cards';
+import { TargetPicker } from './TargetPicker';
 
 interface ActionBarProps {
   view: PlayerView;
@@ -42,45 +45,61 @@ function Plaque({ label, full, onPress }: PlaqueProps): React.JSX.Element {
         onPressOut={() => press(1)}
         accessibilityRole="button"
         accessibilityLabel={label}
+        style={styles.plaque}
       >
-        <ImageBackground
-          source={PARCH_PANEL}
-          style={styles.plaque}
-          imageStyle={styles.plaqueImg}
-          resizeMode="stretch"
-        >
-          {/* Glacis doré translucide par-dessus le parchemin pour l'éclat. */}
-          <LinearGradient
-            colors={['rgba(244,208,63,0.35)', 'rgba(184,138,46,0.30)']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-          <Text style={styles.plaqueText} numberOfLines={2}>
-            {label}
-          </Text>
-        </ImageBackground>
+        {/* Glacis doré subtil par-dessus le navy sombre. */}
+        <LinearGradient
+          colors={['rgba(224,176,74,0.20)', 'rgba(224,176,74,0.04)']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+        <Text style={styles.plaqueText} numberOfLines={2}>
+          {label}
+        </Text>
       </Pressable>
     </Animated.View>
   );
 }
 
 export function ActionBar({ view, send }: ActionBarProps): React.JSX.Element | null {
-  if (!isMyTurn(view)) return null;
-  const boutons = actionButtons(view);
-  if (boutons.length === 0) return null;
+  // État du sélecteur de cible (groupe ouvert, ou null). Déclaré avant tout return.
+  const [picking, setPicking] = useState<ActionGroup | null>(null);
 
-  const fire = (action: Action): void => send({ type: 'action', action });
-  const full = boutons.length === 1;
+  if (!isMyTurn(view)) return null;
+  const groupes = actionGroups(view);
+  if (groupes.length === 0) return null;
+
+  const fire = (action: Action): void => {
+    setPicking(null);
+    send({ type: 'action', action });
+  };
+
+  // Un groupe est « direct » s'il a exactement 1 option sans cible.
+  const isDirect = (g: ActionGroup): boolean =>
+    g.options.length === 1 && g.options[0]!.targetId === null;
+
+  const onGroupPress = (g: ActionGroup): void => {
+    if (isDirect(g)) {
+      fire(g.options[0]!.action);
+    } else {
+      setPicking(g);
+    }
+  };
+
+  const full = groupes.length === 1;
 
   return (
     <View style={styles.wrap}>
       <Text style={styles.title}>Vos actions</Text>
       <View style={styles.row}>
-        {boutons.map((btn, i) => (
-          <Plaque key={i} label={btn.label} full={full} onPress={() => fire(btn.action)} />
+        {groupes.map((g) => (
+          <Plaque key={g.key} label={g.verb} full={full} onPress={() => onGroupPress(g)} />
         ))}
       </View>
+
+      <TargetPicker group={picking} onSelect={fire} onClose={() => setPicking(null)} />
     </View>
   );
 }
@@ -106,12 +125,11 @@ const styles = StyleSheet.create({
   },
   plaqueWrap: {
     borderRadius: RADIUS.panel,
-    // largeur naturelle ; deux par ligne env. via minWidth
     minWidth: '46%',
     flexShrink: 1,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.45,
+    shadowOpacity: 0.4,
     shadowRadius: 6,
     elevation: 6,
   },
@@ -125,15 +143,13 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#f8e3a0',
+    borderWidth: 1,
+    borderColor: COLORS.gold,
+    backgroundColor: COLORS.panelRaised,
     minHeight: 52,
   },
-  plaqueImg: {
-    borderRadius: RADIUS.panel,
-  },
   plaqueText: {
-    color: '#2a1d05',
+    color: COLORS.parchment,
     fontFamily: FONTS.title,
     fontSize: 14,
     textAlign: 'center',

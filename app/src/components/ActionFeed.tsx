@@ -18,11 +18,12 @@
 // l'historique). Défensif contre démontage, logs vides, ids inconnus.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Image, ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { eventText } from '@oye/client-core';
 import type { PlayerView, PublicEvent } from '@oye/server';
 import { COLORS, FONTS, RADIUS } from '../theme';
-import { COIN, PARCH_PANEL } from '../assets/cards';
+import { COIN } from '../assets/cards';
 
 interface ActionFeedProps {
   view: PlayerView;
@@ -240,19 +241,21 @@ export function ActionFeed({ view }: ActionFeedProps): React.JSX.Element | null 
         </Animated.View>
       ) : (
         <Animated.View style={[styles.bannerWrap, { opacity: anim, transform: [{ translateY }, { scale }] }]}>
-          <ImageBackground
-            source={PARCH_PANEL}
-            style={styles.banner}
-            imageStyle={styles.bannerImg}
-            resizeMode="stretch"
-          >
+          <View style={styles.banner}>
+            <LinearGradient
+              colors={['rgba(224,176,74,0.14)', 'rgba(224,176,74,0.03)']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0, y: 1 }}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
             <Text style={styles.icon}>{iconFor(front)}</Text>
             <EventBody event={front} view={view} />
             <View style={styles.footer}>
               <Text style={styles.next}>Suivant ›</Text>
               {remaining > 0 && <Text style={styles.count}>+{remaining}</Text>}
             </View>
-          </ImageBackground>
+          </View>
         </Animated.View>
       )}
     </Pressable>
@@ -274,14 +277,15 @@ const styles = StyleSheet.create({
   dimLight: {
     backgroundColor: 'rgba(4,8,14,0.35)',
   },
-  // Panneau parchemin (events riches)
+  // Panneau sombre premium (events riches)
   bannerWrap: {
     marginHorizontal: 28,
     maxWidth: 380,
     borderRadius: RADIUS.panel,
-    borderWidth: 2,
-    borderColor: COLORS.borderGold,
+    borderWidth: 1,
+    borderColor: COLORS.gold,
     overflow: 'hidden',
+    backgroundColor: 'rgba(13,27,42,0.98)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.6,
@@ -295,9 +299,6 @@ const styles = StyleSheet.create({
     gap: 12,
     minWidth: 240,
   },
-  bannerImg: {
-    borderRadius: RADIUS.panel,
-  },
   icon: {
     fontSize: 50,
     textAlign: 'center',
@@ -305,13 +306,13 @@ const styles = StyleSheet.create({
   bodyText: {
     fontFamily: FONTS.body,
     fontSize: 16,
-    color: '#2a1d05',
+    color: COLORS.parchment,
     textAlign: 'center',
     lineHeight: 23,
   },
   bodyName: {
     fontFamily: FONTS.title,
-    color: '#5a3a0e',
+    color: COLORS.goldBright,
   },
   // GOLD_CHANGED
   goldBody: {
@@ -321,7 +322,7 @@ const styles = StyleSheet.create({
   affectedName: {
     fontFamily: FONTS.title,
     fontSize: 17,
-    color: '#3a2810',
+    color: COLORS.parchment,
     maxWidth: 280,
   },
   goldDelta: {
@@ -338,10 +339,10 @@ const styles = StyleSheet.create({
     textShadowRadius: 3,
   },
   deltaGain: {
-    color: '#9a6a12',
+    color: COLORS.goldBright,
   },
   deltaLoss: {
-    color: COLORS.danger,
+    color: COLORS.dangerBright,
   },
   coinBig: {
     width: 38,
@@ -350,7 +351,7 @@ const styles = StyleSheet.create({
   goldTotal: {
     fontFamily: FONTS.body,
     fontSize: 12,
-    color: '#6b4a1e',
+    color: COLORS.bone,
   },
   // SWAPPED
   swapBody: {
@@ -363,7 +364,7 @@ const styles = StyleSheet.create({
   swapArrow: {
     fontFamily: FONTS.display,
     fontSize: 26,
-    color: '#7a4a12',
+    color: COLORS.gold,
   },
   // Pied
   footer: {
@@ -375,15 +376,15 @@ const styles = StyleSheet.create({
   next: {
     fontFamily: FONTS.title,
     fontSize: 12,
-    color: '#6b4a1e',
+    color: COLORS.gold,
     textTransform: 'uppercase',
     letterSpacing: 1.5,
   },
   count: {
     fontFamily: FONTS.title,
     fontSize: 12,
-    color: COLORS.parchment,
-    backgroundColor: 'rgba(60,40,16,0.85)',
+    color: COLORS.bgTop,
+    backgroundColor: COLORS.gold,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: RADIUS.pill,
