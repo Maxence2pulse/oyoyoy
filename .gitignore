@@ -176,3 +176,6 @@ Desktop.ini
 *.swp
 *.swo
 *~ 
+# Ressources sources locales (livret .pages/.pdf, cartes, illustrations) — ~5 Go, hors git
+data/
+assets/game-data
