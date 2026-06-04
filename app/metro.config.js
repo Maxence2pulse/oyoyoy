@@ -30,4 +30,22 @@ config.resolver.nodeModulesPaths = [
 // 3. Conserver la résolution hiérarchique (requise avec les workspaces npm).
 config.resolver.disableHierarchicalLookup = false;
 
+// 4. Imports ESM en `.js` pointant vers des sources `.ts`.
+//    Les paquets @oye/* (content, client-core...) suivent la convention Node/tsc :
+//    `import './x.js'` alors que le fichier est `x.ts`. tsc et Node ESM savent
+//    resoudre ca, mais Metro resout `./x.js` litteralement et echoue. On intercepte
+//    les imports RELATIFS en `.js` et on retente sans extension (Metro trouve alors
+//    `x.ts`/`x.tsx` via sourceExts). Repli sur la resolution par defaut sinon.
+const defaultResolveRequest = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if ((moduleName.startsWith('./') || moduleName.startsWith('../')) && moduleName.endsWith('.js')) {
+    try {
+      return context.resolveRequest(context, moduleName.slice(0, -3), platform);
+    } catch {
+      // l'extensionless n'a rien donne : laisser la resolution par defaut tenter le `.js`
+    }
+  }
+  return (defaultResolveRequest ?? context.resolveRequest)(context, moduleName, platform);
+};
+
 module.exports = config;
