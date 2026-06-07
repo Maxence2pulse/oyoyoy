@@ -179,3 +179,14 @@ Desktop.ini
 # Ressources sources locales (livret .pages/.pdf, cartes, illustrations) — ~5 Go, hors git
 data/
 assets/game-data
+
+# Médias lourds source de l'éditeur — trop lourds pour GitHub (gardés sur disque, hors git)
+Jeu Hoy, Hoy Hoy !/**/*.mp4
+Jeu Hoy, Hoy Hoy !/**/*.mov
+Jeu Hoy, Hoy Hoy !/**/*.mp3
+Jeu Hoy, Hoy Hoy !/**/*.wav
+Jeu Hoy, Hoy Hoy !/**/*.m4a
+Jeu Hoy, Hoy Hoy !/**/*.aac
+
+# Maquettes de brainstorming (local)
+.superpowers/
