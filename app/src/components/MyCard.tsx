@@ -1,54 +1,41 @@
-// MyCard.tsx — Ma grande Carte Personnage : art, ruban de faction, or, hérités.
+// MyCard.tsx — Ma grande Carte Personnage (art, halo de faction), tappable (zoom).
 //
-// La vue n'est jamais redacted pour soi (myCharacter / myFaction non-null).
-// Carte STATIQUE (plus de flottement) ; reste tappable pour le zoom. Or animé
-// via GoldCounter. Titres en Cinzel (DA gravée).
+// Jamais redacted pour soi. Réduite à la carte elle-même : la faction, la piste
+// d'or et le « ? » sont gérés par l'écran (mise en page du bas). Les éventuels
+// personnages hérités (Héritage Maudit) sont rappelés en petites pastilles.
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { characterName, factionName } from '@oye/client-core';
+import { characterName } from '@oye/client-core';
 import type { PlayerView } from '@oye/server';
 import { characterCard } from '../assets/cards';
 import { COLORS, FACTION_COLORS, FONTS, RADIUS } from '../theme';
 import { GameCard } from './GameCard';
-import { GoldCounter } from './GoldCounter';
 
 interface MyCardProps {
   view: PlayerView;
-  width?: number;
+  width: number;
   /** Tap sur la carte → vue zoomée (gérée par le parent). */
-  onPress?: () => void;
+  onPress: () => void;
 }
 
-export function MyCard({ view, width = 180, onPress }: MyCardProps): React.JSX.Element {
-  const moi = view.players.find((p) => p.id === view.me);
-  const or = moi?.gold ?? 0;
-  const orMax = moi?.maxGold ?? 0;
-  const hérités = view.myInheritedCharacters.map((id) => characterName(id));
-
+function MyCardImpl({ view, width, onPress }: MyCardProps): React.JSX.Element {
+  const me = view.players.find((p) => p.id === view.me);
+  const dead = me !== undefined && !me.alive;
+  const inherited = view.myInheritedCharacters.map((id) => characterName(id));
   const factionColor = FACTION_COLORS[view.myFaction] ?? COLORS.gold;
 
   return (
     <View style={styles.wrap}>
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Ma carte">
-        <GameCard source={characterCard(view.myCharacter)} width={width} highlighted />
-        {/* Ruban de faction */}
-        <View style={[styles.ribbon, { backgroundColor: factionColor }]}>
-          <Text style={styles.ribbonText} numberOfLines={1}>
-            {factionName(view.myFaction)}
-          </Text>
+        <View style={[styles.glow, { shadowColor: factionColor }]}>
+          <GameCard source={characterCard(view.myCharacter)} width={width} highlighted faded={dead} />
         </View>
       </Pressable>
 
-      <Text style={styles.charName}>{characterName(view.myCharacter)}</Text>
-
-      <View style={styles.goldRow}>
-        <GoldCounter value={or} max={orMax} size={20} />
-      </View>
-
-      {hérités.length > 0 && (
+      {inherited.length > 0 && (
         <View style={styles.chips}>
-          {hérités.map((nom, i) => (
+          {inherited.map((nom, i) => (
             <View key={i} style={styles.chip}>
               <Text style={styles.chipText}>{nom}</Text>
             </View>
@@ -59,42 +46,19 @@ export function MyCard({ view, width = 180, onPress }: MyCardProps): React.JSX.E
   );
 }
 
+export const MyCard = React.memo(MyCardImpl);
+
 const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
-  ribbon: {
-    position: 'absolute',
-    bottom: 10,
-    alignSelf: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 5,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1.5,
-    borderColor: 'rgba(245,230,200,0.35)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
+  glow: {
+    borderRadius: RADIUS.card,
+    shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.5,
-    shadowRadius: 4,
-  },
-  ribbonText: {
-    color: COLORS.parchment,
-    fontFamily: FONTS.title,
-    fontSize: 13,
-    letterSpacing: 0.5,
-    textShadowColor: 'rgba(0,0,0,0.6)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  charName: {
-    color: COLORS.goldBright,
-    fontFamily: FONTS.display,
-    fontSize: 18,
-    letterSpacing: 0.5,
-  },
-  goldRow: {
-    alignItems: 'center',
+    shadowRadius: 18,
+    elevation: 12,
   },
   chips: {
     flexDirection: 'row',

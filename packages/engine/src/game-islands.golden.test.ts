@@ -51,7 +51,7 @@ describe('golden — parties avec Cartes Ile', () => {
             (x) =>
               x.type === 'MEDECIN_HEAL' ||
               x.type === 'CUISTOT_DISTRIBUTE' ||
-              (x.type === 'GOUVERNEUR_ACTION' && x.mode === 'GAIN'),
+              (x.type === 'GOUVERNEUR_ACTION' && x.card === 'OFFRIR'),
           );
           choice = gainAction ?? legal.find((x) => x.type === 'ABILITY_SKIP')!;
         } else if (a.type === 'VOTE_DECLARE') {

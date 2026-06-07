@@ -40,10 +40,10 @@ describe('createGame', () => {
     }
   });
 
-  it('chaque joueur demarre au maximum (7, ou 10 pour le Gouverneur)', () => {
+  it('chaque joueur demarre au maximum (7, ou 9 pour le Gouverneur)', () => {
     const s = createGame(cfg(8));
     for (const p of s.players) {
-      const expectedMax = p.character === 'gouverneur' ? 10 : 7;
+      const expectedMax = p.character === 'gouverneur' ? 9 : 7;
       expect(p.maxGold).toBe(expectedMax);
       expect(p.gold).toBe(expectedMax);
       expect(p.alive).toBe(true);

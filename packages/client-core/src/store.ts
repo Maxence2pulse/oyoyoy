@@ -50,5 +50,7 @@ export function applyServerMessage(state: ClientState, msg: ServerMessage): Clie
       return { ...state, view: msg.view, status: 'IN_GAME', lastError: null };
     case 'error':
       return { ...state, lastError: msg.message };
+    case 'reset':
+      return initialClientState;
   }
 }

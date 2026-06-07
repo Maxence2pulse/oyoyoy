@@ -1,6 +1,7 @@
 // packages/engine/src/demoiselle.test.ts
 import { describe, it, expect } from 'vitest';
 import { openVote } from './voting.js';
+import { defaultIslandMods } from './gold.js';
 import { applyAction, enumerateLegalActions } from './actions.js';
 import type { CharacterId, GameState, PlayerState } from './types.js';
 
@@ -122,12 +123,7 @@ describe('Demoiselle - vol pour financer son vote (Plan 3c)', () => {
     const s: GameState = {
       players, phase: 'PLANCHE', round: 1, awaiting: null, currentIsland: null,
       vote: null, winner: null, rngSeed: 42, log: [],
-      islandMods: {
-        goldGainBonus: 0, goldGainMultiplier: 1, noGoldGain: false, extraLossPerLoss: 0,
-        voteCostOverride: 2, skipNavigation: false, skipPlanche: false, doublePlanche: false,
-        abilityGoldCost: 0, scorbutThreshold: null, medecinCap: null, sacrificedId: null,
-        retaliateOnLoss: false, sireneTwice: false, singeCanSwapGold: false,
-      },
+      islandMods: { ...defaultIslandMods(), voteCostOverride: 2 },
     };
     openVote(s);
     expect(s.awaiting?.type).toBe('DEMOISELLE_STEAL');

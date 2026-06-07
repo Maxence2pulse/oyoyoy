@@ -12,15 +12,19 @@ import type { Action } from '@oye/engine';
 export type ServerMessage =
   | { type: 'view'; view: PlayerView }
   | { type: 'joined'; id: string }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string }
+  /** Réinitialise l'état local (quitter une salle / retour à l'accueil). */
+  | { type: 'reset' };
 
 /** Messages client -> serveur. */
 export type ClientMessage =
   | { type: 'action'; action: Action }
-  | { type: 'start'; seed?: number; fillTo?: number };
+  | { type: 'start'; seed?: number; fillTo?: number }
+  /** Outil de test (caché) : court-circuite le temps de réflexion du bot courant. */
+  | { type: 'skipThink' };
 
 /** Types de messages serveur (constantes, utiles au cablage colyseus). */
 export const SERVER_MESSAGE_TYPES = ['view', 'joined', 'error'] as const;
 
 /** Types de messages client (constantes, utiles au cablage colyseus). */
-export const CLIENT_MESSAGE_TYPES = ['action', 'start'] as const;
+export const CLIENT_MESSAGE_TYPES = ['action', 'start', 'skipThink'] as const;

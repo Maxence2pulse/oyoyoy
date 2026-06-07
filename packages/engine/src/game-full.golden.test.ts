@@ -26,9 +26,10 @@ describe('golden complet — 12 joueurs, toutes capacites', () => {
         }
       } else if (a.type === 'VOTE_DECLARE') {
         const enemy = s.players.find((p) => p.alive && (p.faction === 'PIRATE' || p.faction === 'ECUME'));
-        const voter = s.players.find((p) => p.id === a.playerId)!;
-        const canAfford = voter.gold > (s.vote?.cost ?? 1);
-        choice = { type: 'VOTE_DECLARE', playerId: a.playerId, willVote: enemy !== undefined && canAfford };
+        // Le moteur n'offre willVote:true que si le votant peut payer ET a une cible votable
+        // (immunite Pecheur, sacrifie...). On s'aligne dessus pour ne jamais forcer un vote illegal.
+        const canVoteTrue = enumerateLegalActions(s, a.playerId).some((x) => x.type === 'VOTE_DECLARE' && x.willVote === true);
+        choice = { type: 'VOTE_DECLARE', playerId: a.playerId, willVote: enemy !== undefined && canVoteTrue };
       } else {
         const legal = enumerateLegalActions(s, a.playerId);
         // pour VOTE_TARGET : viser un ennemi des Nobles si possible

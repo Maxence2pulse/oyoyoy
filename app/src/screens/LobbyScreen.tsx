@@ -1,249 +1,119 @@
-// LobbyScreen.tsx — Lobby : titre héroïque, statut, joueurs présents, démarrage.
-//
-// Affiché tant qu'aucune vue de partie n'existe (state.view === null). Démarre
-// avec remplissage de bots (fillTo=7). Le pseudo est fixé en amont (App.tsx).
+// LobbyScreen.tsx — Salle d'attente : code partageable, joueurs connectés,
+// l'hôte complète avec des bots et lance la partie.
 
-import React, { useEffect, useRef } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import type { ClientMessage } from '@oye/client-core';
-import type { PlayerView } from '@oye/server';
-import { CARD_BACK } from '../assets/cards';
-import { GameCard } from '../components/GameCard';
+import React, { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Icon } from '../components/Icon';
+import { Avatar } from '../components/Avatar';
+import { PrimaryButton } from '../components/PrimaryButton';
 import { COLORS, FONTS, RADIUS } from '../theme';
+import type { LobbyInfo } from '../net/useGame';
+
+const MIN_PLAYERS = 7;
+const MAX_PLAYERS = 20;
 
 interface LobbyScreenProps {
-  view: PlayerView | null;
-  lastError: string | null;
-  connected: boolean;
-  send: (msg: ClientMessage) => void;
+  lobby: LobbyInfo;
+  avatars?: Record<string, string>;
+  myId: string | null;
+  isHost: boolean;
+  onStart: (fillTo: number) => void;
+  onLeave: () => void;
 }
 
-type StatusKind = 'on' | 'connecting' | 'error';
-
-function StatusPill({ connected, error }: { connected: boolean; error: boolean }): React.JSX.Element {
-  const kind: StatusKind = error ? 'error' : connected ? 'on' : 'connecting';
-  const label = kind === 'on' ? 'Connecté' : kind === 'error' ? 'Erreur' : 'Connexion…';
-  const dotColor =
-    kind === 'on' ? COLORS.success : kind === 'error' ? COLORS.dangerBright : COLORS.gold;
-
-  // Pulsation du point quand on se connecte.
-  const pulse = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (kind !== 'connecting') return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 600, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0, duration: 600, useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [kind, pulse]);
-  const dotOpacity = kind === 'connecting' ? pulse.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) : 1;
+export function LobbyScreen({ lobby, avatars = {}, myId, isHost, onStart, onLeave }: LobbyScreenProps): React.JSX.Element {
+  const humans = lobby.players.length;
+  const floor = Math.max(MIN_PLAYERS, humans);
+  const [target, setTarget] = useState(floor);
+  // Le plancher peut monter si d'autres rejoignent : on s'y recale.
+  const effTarget = Math.min(MAX_PLAYERS, Math.max(target, floor));
+  const bots = Math.max(0, effTarget - humans);
 
   return (
-    <View style={styles.pill}>
-      <Animated.View style={[styles.dot, { backgroundColor: dotColor, opacity: dotOpacity }]} />
-      <Text style={styles.pillText}>{label}</Text>
+    <View style={styles.root}>
+      <View style={styles.header}>
+        <Text style={styles.kicker}>Code de la partie</Text>
+        <Text style={styles.code}>{lobby.code}</Text>
+        <Text style={styles.hint}>Partage ce code pour que les autres rejoignent.</Text>
+      </View>
+
+      <View style={styles.playersBox}>
+        <Text style={styles.playersTitle}>
+          {humans} joueur{humans > 1 ? 's' : ''} connecté{humans > 1 ? 's' : ''}
+        </Text>
+        <ScrollView contentContainerStyle={styles.playersList} style={{ flexGrow: 0 }}>
+          {lobby.players.map((p) => (
+            <View key={p.id} style={styles.playerRow}>
+              <Avatar uri={avatars[p.id] ?? p.avatar ?? null} size={36} name={p.name} ringWidth={1.5} />
+              <Text style={styles.playerName} numberOfLines={1}>
+                {p.name}
+                {p.id === myId ? ' (toi)' : ''}
+              </Text>
+              {p.id === lobby.hostId && <Icon name="crown" size={18} color={COLORS.goldBright} />}
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+
+      <View style={styles.actions}>
+        {isHost ? (
+          <>
+            <View style={styles.botRow}>
+              <Text style={styles.botLabel}>Compléter à</Text>
+              <Pressable onPress={() => setTarget((t) => Math.max(floor, Math.max(MIN_PLAYERS, t - 1)))} style={styles.stepBtn} accessibilityRole="button">
+                <Icon name="minus" size={20} color={COLORS.goldBright} />
+              </Pressable>
+              <Text style={styles.botCount}>{effTarget}</Text>
+              <Pressable onPress={() => setTarget((t) => Math.min(MAX_PLAYERS, Math.max(t, floor) + 1))} style={styles.stepBtn} accessibilityRole="button">
+                <Icon name="plus" size={20} color={COLORS.goldBright} />
+              </Pressable>
+              <Text style={styles.botLabel}>joueurs{bots > 0 ? ` (${bots} bot${bots > 1 ? 's' : ''})` : ''}</Text>
+            </View>
+            <PrimaryButton label="Commencer la partie" onPress={() => onStart(effTarget)} />
+          </>
+        ) : (
+          <View style={styles.waiting}>
+            <Icon name="timer-sand" size={20} color={COLORS.gold} />
+            <Text style={styles.waitingText}>En attente de l'hôte…</Text>
+          </View>
+        )}
+
+        <Pressable onPress={onLeave} accessibilityRole="button" style={styles.leave}>
+          <Text style={styles.leaveText}>Quitter</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
 
-function StartButton({ disabled, onPress }: { disabled: boolean; onPress: () => void }): React.JSX.Element {
-  const scale = useRef(new Animated.Value(1)).current;
-  const press = (to: number): void => {
-    Animated.spring(scale, { toValue: to, useNativeDriver: true, speed: 50, bounciness: 6 }).start();
-  };
-  return (
-    <Animated.View style={[styles.startWrap, { transform: [{ scale }] }, disabled && styles.startDisabled]}>
-      <Pressable
-        onPress={onPress}
-        onPressIn={() => !disabled && press(0.96)}
-        onPressOut={() => press(1)}
-        disabled={disabled}
-        accessibilityRole="button"
-        accessibilityLabel="Démarrer la partie"
-      >
-        <LinearGradient
-          colors={['#f4d03f', '#e0b04a', '#b88a2e']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0, y: 1 }}
-          style={styles.start}
-        >
-          <Text style={styles.startText}>Démarrer la partie</Text>
-        </LinearGradient>
-      </Pressable>
-    </Animated.View>
-  );
-}
-
-export function LobbyScreen({ view, lastError, connected, send }: LobbyScreenProps): React.JSX.Element {
-  const joueurs = view?.players ?? [];
-
-  return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>⚓ Oye, oye, oye !</Text>
-      <Text style={styles.subtitle}>Jeu de société — l'application est le Maître du Jeu</Text>
-
-      <StatusPill connected={connected} error={lastError !== null && !connected} />
-
-      {lastError !== null && (
-        <View style={styles.errorToast}>
-          <Text style={styles.errorText}>{lastError}</Text>
-        </View>
-      )}
-
-      {joueurs.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>À bord ({joueurs.length})</Text>
-          <View style={styles.miniRow}>
-            {joueurs.map((j) => (
-              <View key={j.id} style={styles.mini}>
-                <GameCard source={CARD_BACK} width={52} />
-                <Text style={styles.miniName} numberOfLines={1}>
-                  {j.name}
-                  {j.isBot ? ' •' : ''}
-                </Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      )}
-
-      <StartButton
-        disabled={!connected}
-        onPress={() => send({ type: 'start', fillTo: 7 })}
-      />
-
-      {!connected && lastError === null && (
-        <Text style={styles.waiting}>En attente de la connexion au serveur…</Text>
-      )}
-    </ScrollView>
-  );
-}
-
 const styles = StyleSheet.create({
-  scroll: {
-    flex: 1,
+  root: { flex: 1, paddingTop: 24 },
+  header: { alignItems: 'center', paddingHorizontal: 24 },
+  kicker: { fontFamily: FONTS.label, fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: COLORS.muted },
+  code: {
+    fontFamily: FONTS.display, fontSize: 56, letterSpacing: 10, color: COLORS.goldBright, marginTop: 6,
+    textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 14,
   },
-  content: {
-    padding: 24,
-    alignItems: 'center',
-    gap: 18,
-    minHeight: '100%',
-    justifyContent: 'center',
+  hint: { fontFamily: FONTS.body, fontSize: 12.5, color: COLORS.muted, marginTop: 8, textAlign: 'center' },
+  playersBox: { flex: 1, marginTop: 24, paddingHorizontal: 24 },
+  playersTitle: { fontFamily: FONTS.title, fontSize: 15, color: COLORS.cream, marginBottom: 10 },
+  playersList: { gap: 8, paddingBottom: 10 },
+  playerRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    borderWidth: 1, borderColor: COLORS.border, borderRadius: 10,
+    paddingVertical: 10, paddingHorizontal: 12, backgroundColor: 'rgba(12,25,34,0.5)',
   },
-  title: {
-    fontSize: 34,
-    fontFamily: FONTS.display,
-    color: COLORS.goldBright,
-    textAlign: 'center',
-    letterSpacing: 1,
-    textShadowColor: 'rgba(0,0,0,0.6)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 6,
+  playerName: { fontFamily: FONTS.body, fontSize: 15, color: COLORS.bone, flex: 1 },
+  actions: { paddingHorizontal: 24, paddingBottom: 30, gap: 12 },
+  botRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  botLabel: { fontFamily: FONTS.body, fontSize: 13, color: COLORS.cream },
+  stepBtn: {
+    width: 38, height: 38, borderRadius: RADIUS.pill, borderWidth: 1, borderColor: COLORS.gold,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(200,162,76,0.12)',
   },
-  subtitle: {
-    fontSize: 14,
-    color: COLORS.bone,
-    textAlign: 'center',
-  },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: COLORS.panel,
-    borderRadius: RADIUS.pill,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  dot: {
-    width: 9,
-    height: 9,
-    borderRadius: 999,
-  },
-  pillText: {
-    color: COLORS.parchment,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  errorToast: {
-    backgroundColor: '#2a1014',
-    borderRadius: RADIUS.panel,
-    padding: 12,
-    width: '100%',
-    borderWidth: 1,
-    borderColor: COLORS.danger,
-  },
-  errorText: {
-    color: COLORS.dangerBright,
-    fontSize: 14,
-    textAlign: 'center',
-  },
-  section: {
-    backgroundColor: COLORS.panel,
-    borderRadius: RADIUS.panel,
-    padding: 16,
-    width: '100%',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: COLORS.muted,
-    textTransform: 'uppercase',
-    letterSpacing: 1.2,
-    marginBottom: 12,
-  },
-  miniRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    justifyContent: 'center',
-  },
-  mini: {
-    alignItems: 'center',
-    gap: 4,
-    width: 56,
-  },
-  miniName: {
-    fontSize: 10,
-    color: COLORS.bone,
-    textAlign: 'center',
-  },
-  startWrap: {
-    width: '100%',
-    borderRadius: RADIUS.panel,
-    shadowColor: COLORS.goldBright,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.5,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  startDisabled: {
-    opacity: 0.5,
-  },
-  start: {
-    borderRadius: RADIUS.panel,
-    paddingVertical: 16,
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: '#f8e3a0',
-  },
-  startText: {
-    fontSize: 17,
-    fontFamily: FONTS.title,
-    color: '#2a1d05',
-    letterSpacing: 0.5,
-  },
-  waiting: {
-    fontSize: 13,
-    color: COLORS.faint,
-    fontStyle: 'italic',
-    textAlign: 'center',
-  },
+  botCount: { fontFamily: FONTS.title, fontSize: 22, color: COLORS.goldBright, minWidth: 30, textAlign: 'center' },
+  waiting: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14 },
+  waitingText: { fontFamily: FONTS.title, fontSize: 15, color: COLORS.gold },
+  leave: { alignItems: 'center', paddingVertical: 10 },
+  leaveText: { fontFamily: FONTS.body, fontSize: 13, color: COLORS.muted, textDecorationLine: 'underline' },
 });

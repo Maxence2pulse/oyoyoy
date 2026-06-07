@@ -7,21 +7,22 @@ import { resolveVoteIfReady } from './voting.js';
 import { defaultIslandMods } from './gold.js';
 import type { GameState } from './types.js';
 
-/** Avance en passant systematiquement les requetes ABILITY (Plan 2). */
-function advanceSkippingAbilities(s: GameState): GameState {
-  let cur = advance(s);
-  let guard = 0;
-  while (cur.awaiting?.type === 'ABILITY' && guard++ < 200) {
-    const a = cur.awaiting;
-    cur = applyAction(cur, { type: 'ABILITY_SKIP', playerId: a.playerId, character: a.character }).state;
-  }
-  return cur;
-}
-
+/**
+ * Pilote la partie jusqu'a la premiere requete VOTE_DECLARE (Planche du tour 2 :
+ * le tour 1 n'a pas de Planche). Toute attente intermediaire (capacites, fenetres
+ * d'iles comme Megalodon, etc.) est resolue par sa premiere action legale.
+ */
 function gameAtVote(n = 7, seed = 3): GameState {
-  let s = createGame({ seed, players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `J${i}` })) });
-  s = advanceSkippingAbilities(s); // tour 1 -> tour 2 Decouverte
-  s = advanceSkippingAbilities(s); // tour 2 -> PLANCHE, awaiting VOTE_DECLARE
+  let s = advance(createGame({ seed, players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `J${i}` })) }));
+  let guard = 0;
+  while (guard++ < 1000) {
+    if (s.winner !== null) return s;
+    const a = s.awaiting;
+    if (a && a.type === 'VOTE_DECLARE') return s;
+    if (!a) { s = advance(s); continue; }
+    const legal = enumerateLegalActions(s, a.playerId);
+    s = applyAction(s, legal[0]!).state;
+  }
   return s;
 }
 
@@ -81,11 +82,101 @@ describe('vote vanilla', () => {
     expect(s.log.some((e) => e.type === 'PLAYER_DIED' && e.playerId === target.id && e.cause === 'PLANCHE')).toBe(true);
   });
 
+  it('emet VOTE_RESOLVED avec le decompte et l elimine, juste avant PLAYER_DIED', () => {
+    let s = gameAtVote(7, 3);
+    const target = s.players.find((p) => p.alive && p.character !== 'gouverneur')!;
+    // Compter le nombre de votants qui voteront effectivement contre la cible.
+    let expectedVotes = 0;
+    let guard = 0;
+    while (s.phase === 'PLANCHE' && s.awaiting && guard++ < 100) {
+      const a = s.awaiting;
+      if (a.type === 'VOTE_DECLARE') {
+        const decl = a.playerId === target.id
+          ? { type: 'VOTE_DECLARE' as const, playerId: a.playerId, willVote: false }
+          : { type: 'VOTE_DECLARE' as const, playerId: a.playerId, willVote: true };
+        s = applyAction(s, decl).state;
+      } else if (a.type === 'VOTE_TARGET') {
+        expectedVotes += 1;
+        s = applyAction(s, { type: 'VOTE_TARGET', playerId: a.playerId, targetId: target.id }).state;
+      } else if (a.type === 'GOUVERNEUR_TIEBREAK') {
+        s = applyAction(s, { type: 'GOUVERNEUR_TIEBREAK', playerId: a.playerId, targetId: target.id }).state;
+      }
+    }
+
+    const resolved = s.log.filter((e) => e.type === 'VOTE_RESOLVED');
+    expect(resolved.length).toBe(1);
+    const ev = resolved[0]!;
+    if (ev.type !== 'VOTE_RESOLVED') throw new Error('unreachable');
+    expect(ev.eliminatedId).toBe(target.id);
+    expect(ev.tie).toBe(false);
+    // Tous les votes sont concentres sur la cible : un seul decompte, le bon total.
+    expect(ev.tally).toEqual([{ targetId: target.id, votes: expectedVotes }]);
+    expect(expectedVotes).toBeGreaterThan(0);
+
+    // Le VOTE_RESOLVED precede le PLAYER_DIED de la Planche dans le log.
+    const idxResolved = s.log.findIndex((e) => e.type === 'VOTE_RESOLVED');
+    const idxDied = s.log.findIndex(
+      (e) => e.type === 'PLAYER_DIED' && e.playerId === target.id && e.cause === 'PLANCHE',
+    );
+    expect(idxResolved).toBeGreaterThanOrEqual(0);
+    expect(idxDied).toBeGreaterThan(idxResolved);
+  });
+
+  it('egalite Gouverneur vivant : VOTE_RESOLVED avec tie=true et eliminatedId=null au decompte', () => {
+    let s = gameAtVote(7, 3);
+    const targets = s.players.filter((p) => p.alive && p.character !== 'gouverneur').slice(0, 2);
+    const [a, b] = targets;
+    let votesCast = 0;
+    let guard = 0;
+    while (s.phase === 'PLANCHE' && s.awaiting?.type !== 'GOUVERNEUR_TIEBREAK' && guard++ < 100) {
+      const aw = s.awaiting!;
+      if (aw.type === 'VOTE_DECLARE') {
+        const willVote = votesCast < 2 && aw.playerId !== a!.id && aw.playerId !== b!.id;
+        s = applyAction(s, { type: 'VOTE_DECLARE', playerId: aw.playerId, willVote }).state;
+      } else if (aw.type === 'VOTE_TARGET') {
+        const targetId = votesCast === 0 ? a!.id : b!.id;
+        votesCast += 1;
+        s = applyAction(s, { type: 'VOTE_TARGET', playerId: aw.playerId, targetId }).state;
+      }
+    }
+    expect(s.awaiting?.type).toBe('GOUVERNEUR_TIEBREAK');
+    // Le decompte public est deja emis (tie), eliminatedId null : l'elimination suit le tiebreak.
+    const resolved = s.log.filter((e) => e.type === 'VOTE_RESOLVED');
+    expect(resolved.length).toBe(1);
+    const ev = resolved[0]!;
+    if (ev.type !== 'VOTE_RESOLVED') throw new Error('unreachable');
+    expect(ev.tie).toBe(true);
+    expect(ev.eliminatedId).toBeNull();
+    expect(ev.tally).toEqual([
+      { targetId: a!.id, votes: 1 },
+      { targetId: b!.id, votes: 1 },
+    ].sort((x, y) => (x.targetId < y.targetId ? -1 : 1)));
+  });
+
+  it('personne ne vote : VOTE_RESOLVED avec tally vide et eliminatedId null', () => {
+    let s = gameAtVote(7, 3);
+    let guard = 0;
+    while (s.awaiting?.type === 'VOTE_DECLARE' && guard++ < 50) {
+      s = applyAction(s, { type: 'VOTE_DECLARE', playerId: s.awaiting.playerId, willVote: false }).state;
+    }
+    const resolved = s.log.filter((e) => e.type === 'VOTE_RESOLVED');
+    expect(resolved.length).toBe(1);
+    const ev = resolved[0]!;
+    if (ev.type !== 'VOTE_RESOLVED') throw new Error('unreachable');
+    expect(ev.tally).toEqual([]);
+    expect(ev.eliminatedId).toBeNull();
+    expect(ev.tie).toBe(false);
+  });
+
   it('egalite avec Gouverneur vivant : tiebreak Gouverneur puis elimination du choisi', () => {
     let s = gameAtVote(7, 3);
     const gov = s.players.find((p) => p.character === 'gouverneur')!;
-    // Deux cibles distinctes, non-gouverneur, vivantes.
-    const targets = s.players.filter((p) => p.alive && p.character !== 'gouverneur').slice(0, 2);
+    // Deux cibles distinctes, non-gouverneur, vivantes, et NON Spectres (sinon leur
+    // mort par Planche empile une offre HERITAGE avant l'Equipage Maudit).
+    const SPECTRES = ['flibustier', 'canonniere'];
+    const targets = s.players
+      .filter((p) => p.alive && p.character !== 'gouverneur' && !SPECTRES.includes(p.character))
+      .slice(0, 2);
     expect(targets.length).toBe(2);
     const [a, b] = targets;
 

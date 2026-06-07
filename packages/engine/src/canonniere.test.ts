@@ -18,7 +18,7 @@ function gameWith(character: string, seed = 1): GameState {
 }
 
 describe('Canonniere', () => {
-  it('retire 1 or a chacun des 3 sieges contigus cibles', () => {
+  it('retire 2 or au centre et 1 or a chaque voisin du trio cible', () => {
     let s = gameWith('canonniere');
     if ((s.awaiting as { character?: string })?.character !== 'canonniere') return;
     const me = s.awaiting!.playerId;
@@ -27,7 +27,8 @@ describe('Canonniere', () => {
     const before = trio.map((id) => s.players.find((p) => p.id === id)!.gold);
     s = applyAction(s, { type: 'CANONNIERE_FIRE', playerId: me, character: 'canonniere', targetIds: trio }).state;
     trio.forEach((id, i) => {
-      expect(s.players.find((p) => p.id === id)!.gold).toBe(Math.max(0, before[i]! - 1));
+      const loss = i === 1 ? 2 : 1; // centre -2, voisins -1
+      expect(s.players.find((p) => p.id === id)!.gold).toBe(Math.max(0, before[i]! - loss));
     });
   });
 

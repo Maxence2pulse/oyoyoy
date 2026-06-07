@@ -9,25 +9,25 @@ describe('factions', () => {
     expect(Faction.ECUME).toBe('ECUME');
   });
 
-  it('le tableau couvre 7 a 26 joueurs', () => {
-    expect(Object.keys(FACTION_DISTRIBUTION)).toHaveLength(20);
-    expect(FACTION_DISTRIBUTION[7]).toEqual({ PIRATE: 3, NOBLE: 3, ECUME: 1 });
-    expect(FACTION_DISTRIBUTION[26]).toEqual({ PIRATE: 9, NOBLE: 9, ECUME: 8 });
+  it('le tableau couvre 7 a 20 joueurs', () => {
+    expect(Object.keys(FACTION_DISTRIBUTION)).toHaveLength(14);
+    expect(FACTION_DISTRIBUTION[7]).toEqual({ PIRATE: 3, NOBLE: 2, ECUME: 2 });
+    expect(FACTION_DISTRIBUTION[20]).toEqual({ PIRATE: 7, NOBLE: 6, ECUME: 7 });
   });
 
   it('chaque ligne somme au nombre de joueurs', () => {
-    for (let n = 7; n <= 26; n++) {
+    for (let n = 7; n <= 20; n++) {
       const d = FACTION_DISTRIBUTION[n]!;
       expect(d.PIRATE + d.NOBLE + d.ECUME).toBe(n);
     }
   });
 
   it('factionCountsFor renvoie la ligne correspondante', () => {
-    expect(factionCountsFor(12)).toEqual({ PIRATE: 4, NOBLE: 5, ECUME: 3 });
+    expect(factionCountsFor(12)).toEqual({ PIRATE: 5, NOBLE: 4, ECUME: 3 });
   });
 
   it('factionCountsFor rejette un effectif hors bornes', () => {
     expect(() => factionCountsFor(6)).toThrow();
-    expect(() => factionCountsFor(27)).toThrow();
+    expect(() => factionCountsFor(21)).toThrow();
   });
 });

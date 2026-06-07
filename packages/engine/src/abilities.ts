@@ -1,6 +1,6 @@
 // packages/engine/src/abilities.ts
 import type { Action, GameState, GameEvent, PlayerState } from './types.js';
-import { lastTargetOf, setLastTarget, contiguousTriosExcluding, amiralImmuneFrom } from './board.js';
+import { lastTargetOf, setLastTarget, contiguousTriosExcluding, pecheurImmuneFrom, nightAudience } from './board.js';
 import { changeGold } from './gold.js';
 import { enqueueAbilityLossOffers } from './passives.js';
 import { isVotableTarget } from './voting.js';
@@ -42,6 +42,7 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
     case 'ABILITY_SKIP':
       events.push({ type: 'ABILITY_SKIPPED', playerId: action.playerId, character: action.character });
       if (action.character === 'cuistot') s.cuistotRoll = undefined;
+      if (action.character === 'medecin') s.medecinPotion = undefined;
       break;
     case 'CHARMEUR_SLEEP': {
       const target = requireTargetable(s, action.playerId, action.targetId);
@@ -53,15 +54,37 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       break;
     }
     case 'GOUVERNEUR_ACTION': {
-      if (action.mode === 'GAIN') {
-        const me = s.players.find((p) => p.id === action.playerId)!;
-        changeGold(s, me, +1, events, 'GAIN');
-      } else {
-        if (!action.targetId) throw new Error('DRAIN requiert une cible');
-        const target = requireTargetable(s, action.playerId, action.targetId);
-        if (target.id === action.playerId) throw new Error('Le Gouverneur ne se draine pas lui-meme');
-        damage(s, action.playerId, target, 2, events);
+      if (s.islandMods?.gouverneurAmiralDisabled) throw new Error('Mutinerie : le Gouverneur ne peut pas agir ce tour');
+      const used = s.governorActionsUsed ?? [];
+      if (used.includes(action.card)) throw new Error('Carte Action deja jouee ce cycle (Gouverneur)');
+      switch (action.card) {
+        case 'SOUSTRAIRE': {
+          if (!action.targetId) throw new Error('SOUSTRAIRE requiert une cible');
+          const target = requireTargetable(s, action.playerId, action.targetId);
+          if (target.id === action.playerId) throw new Error('Le Gouverneur ne se soustrait pas a lui-meme');
+          damage(s, action.playerId, target, 2, events);
+          break;
+        }
+        case 'OFFRIR': {
+          if (!action.targetId) throw new Error('OFFRIR requiert une cible');
+          const target = requireAliveTarget(s, action.targetId); // peut etre lui-meme
+          changeGold(s, target, +2, events, 'GAIN', action.playerId);
+          break;
+        }
+        case 'ECHANGER': {
+          if (!action.aId || !action.bId) throw new Error('ECHANGER requiert deux joueurs');
+          const a = requireAliveTarget(s, action.aId);
+          const b = requireAliveTarget(s, action.bId);
+          if (a.id === b.id) throw new Error('ECHANGER requiert deux joueurs distincts');
+          if (a.character === 'gouverneur' || b.character === 'gouverneur') throw new Error('Le Gouverneur ne peut pas etre echange');
+          const tmp = a.character; a.character = b.character; b.character = tmp;
+          events.push({ type: 'PERSONA_SWAPPED', playerA: a.id, playerB: b.id });
+          break;
+        }
       }
+      // Marquer la carte jouee ; quand les 3 sont jouees, le cycle se reinitialise.
+      const next = [...used, action.card];
+      s.governorActionsUsed = next.length >= 3 ? [] : next;
       break;
     }
     case 'FLIBUSTIER_SHOOT': {
@@ -71,9 +94,18 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       break;
     }
     case 'MEDECIN_HEAL': {
-      const target = requireTargetable(s, action.playerId, action.targetId);
-      const heal = s.islandMods?.medecinCap ?? 3;
-      changeGold(s, target, +heal, events, 'GAIN');
+      // Jeton Potion (tire a l'appel) : Remede = +N a un joueur ; Poison = -N a un
+      // joueur. Magnitude = 3, plafonnee a medecinCap (Breuvages frelates = 1).
+      const potion = s.medecinPotion ?? 'REMEDE';
+      const mag = s.islandMods?.medecinCap ?? 3;
+      if (potion === 'POISON') {
+        const target = requireTargetable(s, action.playerId, action.targetId); // Pecheur voisin immunise
+        damage(s, action.playerId, target, mag, events);
+      } else {
+        const target = requireAliveTarget(s, action.targetId); // soin : pas de garde Pecheur
+        changeGold(s, target, +mag, events, 'GAIN', action.playerId);
+      }
+      s.medecinPotion = undefined;
       break;
     }
     case 'CANONNIERE_FIRE': {
@@ -82,11 +114,13 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       );
       if (!valid) throw new Error('Trio invalide (doit etre 3 sieges contigus vivants, hors Canonniere)');
       for (const id of action.targetIds) {
-        if (amiralImmuneFrom(s, action.playerId, id)) throw new Error('Cible protegee par l Amiral (voisin immunise)');
+        if (pecheurImmuneFrom(s, action.playerId, id)) throw new Error('Cible protegee par le Pecheur (voisin immunise)');
       }
-      for (const id of action.targetIds) {
-        damage(s, action.playerId, s.players.find((p) => p.id === id)!, 1, events);
-      }
+      // Le joueur du centre perd 2 or, ses deux voisins perdent 1 or (livret).
+      action.targetIds.forEach((id, i) => {
+        const amount = i === 1 ? 2 : 1;
+        damage(s, action.playerId, s.players.find((p) => p.id === id)!, amount, events);
+      });
       break;
     }
     case 'SINGE_SWAP': {
@@ -114,15 +148,17 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       const total = entries.reduce((sum, [, n]) => sum + n, 0);
       if (entries.some(([, n]) => n < 0 || !Number.isInteger(n))) throw new Error('Redistribution invalide');
       if (total !== stolen) throw new Error(`La redistribution (${total}) doit egaler le montant vole (${stolen})`);
-      changeGold(s, victim, -stolen, events, 'NEUTRAL');
+      changeGold(s, victim, -stolen, events, 'NEUTRAL', action.playerId);
       for (const [pid, n] of entries) {
         if (n === 0) continue;
-        changeGold(s, requireAliveTarget(s, pid), +n, events, 'NEUTRAL');
+        changeGold(s, requireAliveTarget(s, pid), +n, events, 'NEUTRAL', action.playerId);
       }
       break;
     }
     case 'CUISTOT_DISTRIBUTE': {
+      if (s.islandMods?.cuistotDisabled) throw new Error('Famine : le Cuistot ne peut pas cuisiner ce tour');
       const roll = s.cuistotRoll ?? 0;
+      const poison = s.islandMods?.cuistotPoison ?? false; // Nourriture avariee : le plat fait perdre de l'or
       const entries = Object.entries(action.allocations);
       const total = entries.reduce((sum, [, n]) => sum + n, 0);
       if (entries.some(([, n]) => n < 0 || !Number.isInteger(n))) throw new Error('Repartition Cuistot invalide (entiers >= 0)');
@@ -130,7 +166,8 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       for (const [pid, n] of entries) {
         if (n === 0) continue;
         const t = requireAliveTarget(s, pid);
-        changeGold(s, t, +n, events, 'GAIN');
+        if (poison) changeGold(s, t, -n, events, 'LOSS', action.playerId);
+        else changeGold(s, t, +n, events, 'GAIN');
       }
       s.cuistotRoll = undefined;
       break;
@@ -141,7 +178,7 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       if (lastTargetOf(s, 'cache_sang') === target.id) throw new Error('Pas deux fois de suite la meme cible (Cache-Sang)');
       target.protectedBy = action.playerId;
       setLastTarget(s, 'cache_sang', target.id);
-      events.push({ type: 'PROTECTED', targetId: target.id, byPlayerId: action.playerId });
+      events.push({ type: 'PROTECTED', targetId: target.id, byPlayerId: action.playerId, audience: nightAudience(s, [action.playerId, target.id]) });
       break;
     }
     case 'SIRENE_CHARM': {
@@ -151,7 +188,7 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       if (!isVotableTarget(s, target.id, action.voteTargetId)) throw new Error('Cible de vote imposee invalide');
       target.forcedVoteTarget = action.voteTargetId;
       setLastTarget(s, 'sirene', target.id);
-      events.push({ type: 'CHARMED', targetId: target.id, voteTargetId: action.voteTargetId, byPlayerId: action.playerId });
+      events.push({ type: 'CHARMED', targetId: target.id, voteTargetId: action.voteTargetId, byPlayerId: action.playerId, audience: nightAudience(s, [action.playerId, target.id]) });
       break;
     }
     case 'SORCIERE_BEWITCH': {
@@ -161,13 +198,24 @@ export function applyAbility(s: GameState, action: Action): GameEvent[] {
       target.cannotVote = true;
       target.asleep = true;
       setLastTarget(s, 'sorciere', target.id);
-      events.push({ type: 'BEWITCHED', targetId: target.id, byPlayerId: action.playerId });
+      events.push({ type: 'BEWITCHED', targetId: target.id, byPlayerId: action.playerId, audience: nightAudience(s, [action.playerId, target.id]) });
       if (isActiveCharacter(target.character)) {
         // La Sorciere agit a la place de la cible : requete enchainee, sans clore l'appel.
         s.awaiting = { type: 'ABILITY', playerId: target.id, character: target.character, controller: action.playerId };
         return events; // PAS de finishAbilityCall : la chaine cloturera
       }
       break;
+    }
+  }
+
+  // Secret de la Nuit : les actions des personnages de nuit (Oracle/Sirène/Cache-Sang/
+  // Sorcière) sont cachées des non-concernés. CHARMED/PROTECTED/BEWITCHED ont déjà leur
+  // audience (acteur+cible+somnambules) ; on couvre ici le reste (ABILITY_SKIPPED, coût
+  // du Pacte Maudit). ORACLE_RESULT garde sa confidentialité propre (destinataire seul).
+  if ((NIGHT_CALL_ORDER as readonly string[]).includes(action.character)) {
+    const aud = nightAudience(s, [action.playerId]);
+    for (const e of events) {
+      if (e.audience === undefined && e.type !== 'ORACLE_RESULT') e.audience = aud;
     }
   }
 
@@ -193,13 +241,16 @@ export function enumerateAbilityActions(s: GameState): Action[] {
   const me = req.playerId;
   const actions: Action[] = [{ type: 'ABILITY_SKIP', playerId: me, character: req.character }];
   // Garde Amiral : un voisin immediat ne peut pas le cibler (capacites ET votes).
-  const aliveOthers = s.players.filter((p) => p.alive && p.id !== me && !amiralImmuneFrom(s, me, p.id));
+  const aliveOthers = s.players.filter((p) => p.alive && p.id !== me && !pecheurImmuneFrom(s, me, p.id));
 
   const actor = s.players.find((p) => p.id === me);
   const mods = s.islandMods;
   const blockedByScorbut = mods?.scorbutThreshold != null && actor != null && actor.gold < mods.scorbutThreshold;
   const blockedByCost = mods != null && mods.abilityGoldCost > 0 && actor != null && actor.gold <= mods.abilityGoldCost;
   if (blockedByScorbut || blockedByCost) return actions; // seulement ABILITY_SKIP
+  // Mutinerie : le Gouverneur ne peut pas agir. Famine : le Cuistot ne peut pas cuisiner.
+  if (mods?.gouverneurAmiralDisabled && req.character === 'gouverneur') return actions;
+  if (mods?.cuistotDisabled && req.character === 'cuistot') return actions;
 
   switch (req.character) {
     case 'charmeur':
@@ -208,24 +259,40 @@ export function enumerateAbilityActions(s: GameState): Action[] {
         actions.push({ type: 'CHARMEUR_SLEEP', playerId: me, character: 'charmeur', targetId: t.id });
       }
       break;
-    case 'gouverneur':
-      actions.push({ type: 'GOUVERNEUR_ACTION', playerId: me, character: 'gouverneur', mode: 'GAIN' });
-      for (const t of aliveOthers) {
-        actions.push({ type: 'GOUVERNEUR_ACTION', playerId: me, character: 'gouverneur', mode: 'DRAIN', targetId: t.id });
+    case 'gouverneur': {
+      const used = s.governorActionsUsed ?? [];
+      const alive = s.players.filter((p) => p.alive);
+      if (!used.includes('SOUSTRAIRE')) {
+        for (const t of aliveOthers) actions.push({ type: 'GOUVERNEUR_ACTION', playerId: me, character: 'gouverneur', card: 'SOUSTRAIRE', targetId: t.id });
+      }
+      if (!used.includes('OFFRIR')) {
+        for (const t of alive) actions.push({ type: 'GOUVERNEUR_ACTION', playerId: me, character: 'gouverneur', card: 'OFFRIR', targetId: t.id });
+      }
+      if (!used.includes('ECHANGER')) {
+        const swappable = alive.filter((p) => p.character !== 'gouverneur');
+        for (let i = 0; i < swappable.length; i++) {
+          for (let j = i + 1; j < swappable.length; j++) {
+            actions.push({ type: 'GOUVERNEUR_ACTION', playerId: me, character: 'gouverneur', card: 'ECHANGER', aId: swappable[i]!.id, bId: swappable[j]!.id });
+          }
+        }
       }
       break;
+    }
     case 'flibustier':
       for (const t of aliveOthers) actions.push({ type: 'FLIBUSTIER_SHOOT', playerId: me, character: 'flibustier', targetId: t.id });
       break;
-    case 'medecin':
+    case 'medecin': {
+      // Poison : un voisin Amiral est immunise ; Remede (soin) : aucune garde.
+      const potion = s.medecinPotion ?? 'REMEDE';
       for (const t of s.players.filter((p) => p.alive)) {
-        if (amiralImmuneFrom(s, me, t.id)) continue; // garde Amiral (decision #20 : meme le soin)
+        if (potion === 'POISON' && pecheurImmuneFrom(s, me, t.id)) continue;
         actions.push({ type: 'MEDECIN_HEAL', playerId: me, character: 'medecin', targetId: t.id });
       }
       break;
+    }
     case 'canonniere':
       for (const trio of contiguousTriosExcluding(s, me)) {
-        if (trio.some((id) => amiralImmuneFrom(s, me, id))) continue; // garde Amiral : pas de trio touchant l'Amiral voisin
+        if (trio.some((id) => pecheurImmuneFrom(s, me, id))) continue; // garde Pecheur : pas de trio touchant le Pecheur voisin
         actions.push({ type: 'CANONNIERE_FIRE', playerId: me, character: 'canonniere', targetIds: trio });
       }
       break;
@@ -280,7 +347,7 @@ export function enumerateAbilityActions(s: GameState): Action[] {
 /** Inflige une perte d'or a une cible. Gere Oeil pour oeil (riposte sur l'attaquant). */
 function damage(s: GameState, attackerId: string, target: PlayerState, amount: number, events: GameEvent[]): void {
   const preGold = target.gold;
-  changeGold(s, target, -amount, events, 'LOSS');
+  changeGold(s, target, -amount, events, 'LOSS', attackerId);
   const realized = preGold - target.gold;
   if (s.islandMods?.retaliateOnLoss) {
     const attacker = s.players.find((p) => p.id === attackerId);
@@ -303,6 +370,6 @@ function requireAliveTarget(s: GameState, targetId: string): PlayerState {
  */
 function requireTargetable(s: GameState, actorId: string, targetId: string): PlayerState {
   const t = requireAliveTarget(s, targetId);
-  if (amiralImmuneFrom(s, actorId, targetId)) throw new Error('Cible protegee par l Amiral (voisin immunise)');
+  if (pecheurImmuneFrom(s, actorId, targetId)) throw new Error('Cible protegee par le Pecheur (voisin immunise)');
   return t;
 }

@@ -8,6 +8,9 @@ import { Animated, StyleSheet, Text, View } from 'react-native';
 import { seats } from '@oye/client-core';
 import type { PlayerView } from '@oye/server';
 import { COLORS, FONTS, RADIUS } from '../theme';
+import { Icon } from './Icon';
+
+const AnimatedIcon = Animated.createAnimatedComponent(View);
 
 interface DeadViewProps {
   view: PlayerView;
@@ -37,7 +40,10 @@ export function DeadView({ view }: DeadViewProps): React.JSX.Element | null {
 
   return (
     <View style={styles.wrap}>
-      <Animated.Text style={[styles.title, { opacity }]}>☠ Équipage Maudit</Animated.Text>
+      <AnimatedIcon style={[styles.titleRow, { opacity }]}>
+        <Icon name="skull" size={18} color="#c084fc" />
+        <Text style={styles.title}>Équipage Maudit</Text>
+      </AnimatedIcon>
       <Text style={styles.text}>
         Vous avez péri, mais votre âme hante encore le navire.
       </Text>
@@ -56,11 +62,16 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#6b21a8',
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
   title: {
     fontSize: 16,
     fontFamily: FONTS.title,
     color: '#c084fc',
-    marginBottom: 8,
     letterSpacing: 0.5,
   },
   text: {

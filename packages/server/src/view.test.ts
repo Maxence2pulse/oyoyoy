@@ -42,6 +42,45 @@ function realGame(seed: number): GameState {
   return advance(createGame({ seed, players }));
 }
 
+describe('playerView — secret de la Nuit (audience)', () => {
+  const players = [
+    mkPlayer({ id: 'sir', character: 'sirene' }),
+    mkPlayer({ id: 'cible', character: 'cuistot' }),
+    mkPlayer({ id: 'tiers', character: 'flibustier' }), // non-concerne
+    mkPlayer({ id: 'somn', character: 'somnambule' }),
+  ];
+  const charmed: GameEvent = {
+    type: 'CHARMED', targetId: 'cible', voteTargetId: 'tiers', byPlayerId: 'sir',
+    audience: ['sir', 'cible', 'somn'],
+  };
+  const state = mkState(players, { log: [charmed] });
+
+  it('un non-concerne ne voit pas l action de nuit', () => {
+    const v = playerView(state, 'tiers');
+    expect(v.log.some((e) => e.type === 'CHARMED')).toBe(false);
+  });
+
+  it('l acteur, la cible et le Somnambule la voient', () => {
+    for (const id of ['sir', 'cible', 'somn']) {
+      const v = playerView(state, id);
+      expect(v.log.some((e) => e.type === 'CHARMED')).toBe(true);
+    }
+  });
+
+  it('le champ audience n est jamais expose dans le log redige', () => {
+    const v = playerView(state, 'sir');
+    const e = v.log.find((x) => x.type === 'CHARMED')!;
+    expect((e as { audience?: unknown }).audience).toBeUndefined();
+  });
+
+  it('redactEvent: null pour non-concerne, et retire audience pour concerne', () => {
+    expect(redactEvent(charmed, 'tiers')).toBeNull();
+    const r = redactEvent(charmed, 'somn');
+    expect(r).not.toBeNull();
+    expect((r as { audience?: unknown }).audience).toBeUndefined();
+  });
+});
+
 describe('playerView — anti-fuite faction (groupe 1)', () => {
   it('ne revele JAMAIS la faction d un vivant != viewer', () => {
     const players = [
@@ -193,8 +232,8 @@ describe('redactEvent — events desormais PUBLICS (groupe 7)', () => {
 
 describe('redactEvent — events revelant un personnage sont PUBLICS (groupe 8)', () => {
   const roleEvents: GameEvent[] = [
-    { type: 'PASSIVE_TRIGGERED', passive: 'capitaine', playerId: 'a' },
-    { type: 'PASSIVE_SKIPPED', passive: 'capitaine', playerId: 'a' },
+    { type: 'PASSIVE_TRIGGERED', passive: 'banquier', playerId: 'a' },
+    { type: 'PASSIVE_SKIPPED', passive: 'banquier', playerId: 'a' },
     { type: 'ABILITY_SKIPPED', playerId: 'a', character: 'oracle' },
     { type: 'CUISTOT_ROLLED', playerId: 'a', roll: 3 },
     { type: 'PERSONA_PEEKED', playerId: 'a', aboutId: 'b', character: 'oracle' },
@@ -215,7 +254,7 @@ describe('playerView — aucun champ interne (groupe 9)', () => {
       lastTargets: { oracle: 'b' },
       cuistotRoll: 4,
       deathOrder: ['x'],
-      pendingInterrupts: [{ kind: 'PIRATE_VENGEUR', playerId: 'a' }],
+      pendingInterrupts: [{ kind: 'VENGEUR', playerId: 'a' }],
       _planche_done: true,
       _declined: ['b'],
     });

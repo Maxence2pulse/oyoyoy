@@ -22,7 +22,7 @@ export function applyNavigationStartGains(s: GameState, events: GameEvent[]): vo
 // ---------------------------------------------------------------------------
 
 /** Personnages a fenetre interactive a l'entree de Navigation, dans l'ordre. */
-const NAVI_WINDOW_ORDER = ['moine', 'marchand'] as const; // marchand branche en Task 6
+const NAVI_WINDOW_ORDER = ['moine', 'marionnettiste'] as const;
 
 /**
  * Parcourt les fenetres de passifs Navigation a partir de `s._naviIndex` et
@@ -37,7 +37,7 @@ export function scanNavigationWindows(s: GameState): ActionRequest | null {
     const holder = s.players.find((p) => p.alive && p.character === charId);
     if (!holder) { s._naviIndex++; continue; }
     if (charId === 'moine') return { type: 'MOINE_GIVE', playerId: holder.id };
-    if (charId === 'marchand') return { type: 'MARCHAND_OFFER', playerId: holder.id };
+    if (charId === 'marionnettiste') return { type: 'MARIONNETTISTE_OFFER', playerId: holder.id };
     s._naviIndex++;
   }
   return null;
@@ -91,7 +91,7 @@ export function applyMoine(s: GameState, action: Action): GameEvent[] {
   if (!Number.isInteger(action.amount) || action.amount < 0 || action.amount > moine.gold) throw new Error('Montant invalide (Moine)');
   if (action.amount > 0) {
     changeGold(s, moine, -action.amount, events, 'NEUTRAL');
-    changeGold(s, target, +action.amount, events, 'NEUTRAL');
+    changeGold(s, target, +action.amount, events, 'NEUTRAL', moine.id);
     events.push({ type: 'PASSIVE_TRIGGERED', passive: 'moine', playerId: moine.id });
   }
   finishNavigationWindow(s);
@@ -99,93 +99,73 @@ export function applyMoine(s: GameState, action: Action): GameEvent[] {
 }
 
 // ---------------------------------------------------------------------------
-// Marchand : echange de Carte Personnage negocie (fenetre Navigation)
+// Marionnettiste : echange unilateral de 2 joueurs a or EGAL + vol 1 (fenetre Navigation)
 // ---------------------------------------------------------------------------
 //
-// Deux etapes : (a) le Marchand designe une cible + un montant offert, ou passe
-// (MARCHAND_OFFER) ; (b) la cible accepte/refuse (MARCHAND_RESPOND, posee a la
-// CIBLE). Si accepte : transfert d'or NEUTRAL (Marchand -> cible) + echange des
-// Cartes Personnage. L'echange a lieu AVANT le scan du Jour (`_callIndex` encore
-// a 0), donc le Marchand portant la nouvelle carte est appele normalement ce tour.
-// Le Gouverneur n'est pas echangeable (comme pour le Singe).
+// Elle echange les Cartes Personnage de deux joueurs (hors elle, hors Gouverneur)
+// possedant EXACTEMENT le meme nombre d'or, puis vole 1 or a l'un d'eux. L'echange
+// a lieu AVANT le scan du Jour (`_callIndex` encore a 0), donc les nouveaux porteurs
+// sont appeles ce tour. Action unilaterale (pas de consentement). 1x/tour.
+
+/** Toutes les paires {a,b} de joueurs vivants a or egal, hors la Marionnettiste et le Gouverneur. */
+function equalGoldPairs(s: GameState, meId: string): Array<[string, string]> {
+  const cand = s.players.filter((p) => p.alive && p.id !== meId && p.character !== 'gouverneur');
+  const pairs: Array<[string, string]> = [];
+  for (let i = 0; i < cand.length; i++) {
+    for (let j = i + 1; j < cand.length; j++) {
+      if (cand[i]!.gold === cand[j]!.gold) pairs.push([cand[i]!.id, cand[j]!.id]);
+    }
+  }
+  return pairs;
+}
 
 /**
- * Enumere les actions du Marchand : passer, ou proposer un echange a chaque cible
- * vivante != lui et != Gouverneur. Une action representative par cible (montant
- * min(1, son or)) ; `applyMarchandOffer` accepte tout montant valide 0..son or.
+ * Enumere les actions de la Marionnettiste : passer, ou pour chaque paire a or egal,
+ * un echange volant 1 or a l'un OU l'autre des deux joueurs.
  */
-export function enumerateMarchandOffer(s: GameState): Action[] {
+export function enumerateMarionnettiste(s: GameState): Action[] {
   const req = s.awaiting;
-  if (!req || req.type !== 'MARCHAND_OFFER') return [];
+  if (!req || req.type !== 'MARIONNETTISTE_OFFER') return [];
   const me = req.playerId;
-  const m = s.players.find((p) => p.id === me);
-  const acts: Action[] = [{ type: 'MARCHAND_SKIP', playerId: me }];
-  if (!m) return acts;
-  for (const t of s.players.filter((p) => p.alive && p.id !== me && p.character !== 'gouverneur')) {
-    acts.push({ type: 'MARCHAND_PROPOSE', playerId: me, targetId: t.id, amount: Math.min(1, m.gold) });
+  const acts: Action[] = [{ type: 'MARIONNETTISTE_SKIP', playerId: me }];
+  for (const [a, b] of equalGoldPairs(s, me)) {
+    acts.push({ type: 'MARIONNETTISTE_SWAP', playerId: me, aId: a, bId: b, stealFromId: a });
+    acts.push({ type: 'MARIONNETTISTE_SWAP', playerId: me, aId: a, bId: b, stealFromId: b });
   }
   return acts;
 }
 
-/** Enumere la reponse de la cible : accepter ou refuser l'echange. */
-export function enumerateMarchandRespond(s: GameState): Action[] {
-  const req = s.awaiting;
-  if (!req || req.type !== 'MARCHAND_RESPOND') return [];
-  return [
-    { type: 'MARCHAND_ANSWER', playerId: req.playerId, accept: true },
-    { type: 'MARCHAND_ANSWER', playerId: req.playerId, accept: false },
-  ];
-}
-
 /**
- * Applique l'offre du Marchand : SKIP cloture la fenetre ; PROPOSE valide la cible
- * (vivante, != lui, != Gouverneur) et le montant (0..son or), enregistre l'offre
- * et pose la requete MARCHAND_RESPOND a la CIBLE.
+ * Applique la decision de la Marionnettiste : SKIP clot la fenetre ; SWAP valide
+ * deux joueurs distincts (vivants, != elle, != Gouverneur, or egal), echange leurs
+ * Cartes Personnage puis vole 1 or a `stealFromId` (vers la Marionnettiste).
  */
-export function applyMarchandOffer(s: GameState, action: Action): GameEvent[] {
+export function applyMarionnettiste(s: GameState, action: Action): GameEvent[] {
   const req = s.awaiting;
-  if (!req || req.type !== 'MARCHAND_OFFER' || req.playerId !== action.playerId) throw new Error('Offre Marchand inattendue');
-  if (action.type === 'MARCHAND_SKIP') { finishNavigationWindow(s); return []; }
-  if (action.type !== 'MARCHAND_PROPOSE') throw new Error('Action Marchand invalide');
-  const m = s.players.find((p) => p.id === action.playerId)!;
-  const target = s.players.find((p) => p.id === action.targetId);
-  if (!target || !target.alive || target.id === m.id) throw new Error('Cible d echange invalide (Marchand)');
-  if (target.character === 'gouverneur') throw new Error('Le Gouverneur ne s echange pas');
-  if (!Number.isInteger(action.amount) || action.amount < 0 || action.amount > m.gold) throw new Error('Montant invalide (Marchand)');
-  s._marchandOffer = { marchandId: m.id, targetId: target.id, amount: action.amount };
-  s.awaiting = { type: 'MARCHAND_RESPOND', playerId: target.id, fromId: m.id, amount: action.amount };
-  return [];
-}
-
-/**
- * Applique la reponse de la cible : si elle accepte, transfert d'or NEUTRAL puis
- * echange des Cartes Personnage (PERSONA_TRADED) ; sinon TRADE_REFUSED, aucun
- * echange. Dans les deux cas, clot la fenetre Marchand en avancant `_naviIndex`
- * (la fenetre etait indexee sur le Marchand, pas sur la cible qui repond).
- */
-export function applyMarchandAnswer(s: GameState, action: Action): GameEvent[] {
-  const req = s.awaiting;
-  if (!req || req.type !== 'MARCHAND_RESPOND' || req.playerId !== action.playerId) throw new Error('Reponse Marchand inattendue');
-  if (action.type !== 'MARCHAND_ANSWER') throw new Error('Action de reponse invalide');
-  const offer = s._marchandOffer!;
-  const m = s.players.find((p) => p.id === offer.marchandId)!;
-  const target = s.players.find((p) => p.id === offer.targetId)!;
+  if (!req || req.type !== 'MARIONNETTISTE_OFFER' || req.playerId !== action.playerId) throw new Error('Action Marionnettiste inattendue');
   const events: GameEvent[] = [];
-  if (action.accept) {
-    if (offer.amount > 0) {
-      changeGold(s, m, -offer.amount, events, 'NEUTRAL');
-      changeGold(s, target, +offer.amount, events, 'NEUTRAL');
-    }
-    const tmp = m.character; m.character = target.character; target.character = tmp;
-    events.push({ type: 'PERSONA_TRADED', marchandId: m.id, targetId: target.id, amount: offer.amount });
-  } else {
-    events.push({ type: 'TRADE_REFUSED', marchandId: m.id, targetId: target.id });
+  if (action.type === 'MARIONNETTISTE_SKIP') { finishNavigationWindow(s); return events; }
+  if (action.type !== 'MARIONNETTISTE_SWAP') throw new Error('Action Marionnettiste invalide');
+  const me = s.players.find((p) => p.id === action.playerId)!;
+  const a = s.players.find((p) => p.id === action.aId);
+  const b = s.players.find((p) => p.id === action.bId);
+  if (!a || !b || !a.alive || !b.alive || a.id === b.id) throw new Error('Joueurs invalides (Marionnettiste)');
+  if (a.id === me.id || b.id === me.id) throw new Error('La Marionnettiste ne s echange pas elle-meme');
+  if (a.character === 'gouverneur' || b.character === 'gouverneur') throw new Error('Le Gouverneur ne peut pas etre echange');
+  if (a.gold !== b.gold) throw new Error('Les deux joueurs doivent avoir le meme nombre d or');
+  if (action.stealFromId !== a.id && action.stealFromId !== b.id) throw new Error('Le vol doit cibler l un des deux joueurs');
+  // Echange des Cartes Personnage.
+  const tmp = a.character; a.character = b.character; b.character = tmp;
+  events.push({ type: 'PERSONA_SWAPPED', playerA: a.id, playerB: b.id });
+  // Vol de 1 or (vers la Marionnettiste), transfert NEUTRAL.
+  const victim = s.players.find((p) => p.id === action.stealFromId)!;
+  const stolen = Math.min(1, victim.gold);
+  if (stolen > 0) {
+    changeGold(s, victim, -stolen, events, 'NEUTRAL', me.id);
+    changeGold(s, me, +stolen, events, 'NEUTRAL');
   }
-  delete s._marchandOffer;
-  // La fenetre Marchand est close ; on rend la main a la machine de Navigation.
-  // `_naviIndex` pointe sur 'marchand' : avancer apres la fenetre.
-  s.awaiting = null;
-  s._naviIndex = (s._naviIndex ?? 0) + 1;
+  events.push({ type: 'PASSIVE_TRIGGERED', passive: 'marionnettiste', playerId: me.id });
+  finishNavigationWindow(s);
   return events;
 }
 

@@ -1,13 +1,14 @@
 // packages/engine/src/passives.ts
 import type { Action, GameState, GameEvent, PassiveOffer, DeathCause, PlayerState } from './types.js';
 import type { CharacterId } from '@oye/content';
-import { OFFENSIVE_IDS } from '@oye/content';
+import { SPECTRE_IDS } from '@oye/content';
 import { changeGold } from './gold.js';
 import { neighbors } from './board.js';
+import { createRng, roundSeed, ANGE_SALT } from './rng.js';
 
 const PASSIVE_ACTION_TYPES = new Set<Action['type']>([
-  'PASSIVE_SKIP', 'PIRATE_VENGEUR_STRIKE', 'ANGE_GARDIEN_REVIVE',
-  'CAPITAINE_TAKE', 'MAITRE_POUDRE_SPEND', 'GARDIEN_ANCRE_ABSORB', 'BANQUIER_GAIN',
+  'PASSIVE_SKIP', 'VENGEUR_STRIKE', 'ANGE_ABYSSES_REVIVE', 'CROQUE_MORT_STRIKE',
+  'MAITRE_POUDRE_SPEND', 'ASSASSIN_BRUMES_STRIKE', 'GARDIEN_ANCRE_ABSORB', 'BANQUIER_GAIN',
   'HERITAGE_BEQUEST', 'HERITAGE_SKIP',
 ]);
 
@@ -27,33 +28,33 @@ export function onDeath(s: GameState, deadId: string, cause: DeathCause, events:
   // Ordre chronologique des morts (pour le « dernier mort » de l'Equipage Maudit).
   s.deathOrder ??= [];
   s.deathOrder.push(deadId);
-  // Croque-Mort : chaque porteur vivant (≠ le mort) gagne +1 or sur mort par 0 or.
-  if (cause === 'ZERO_GOLD') {
-    for (const cm of s.players.filter((p) => p.alive && p.character === 'croque_mort' && p.id !== deadId)) {
-      changeGold(s, cm, +1, events, 'GAIN');
-      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'croque_mort', playerId: cm.id });
-    }
-  }
-  // Pirate Vengeur : empilement de l'offre de riposte (avant Ange Gardien).
   s.pendingInterrupts ??= [];
   const dead = s.players.find((p) => p.id === deadId);
-  if (dead && dead.character === 'pirate_vengeur') {
-    s.pendingInterrupts.push({ kind: 'PIRATE_VENGEUR', playerId: dead.id });
+  // Le Vengeur : empilement de l'offre de riposte (-4 or a un joueur de son choix).
+  if (dead && dead.character === 'vengeur') {
+    s.pendingInterrupts.push({ kind: 'VENGEUR', playerId: dead.id });
   }
-  // Ange Gardien : offre de resurrection sur mort par 0 or (hors Gouverneur),
-  // a chaque Ange vivant solvable (≥4 or, ≠ le mort). Empile apres le Vengeur.
-  if (cause === 'ZERO_GOLD' && dead && dead.character !== 'gouverneur') {
-    for (const ag of s.players.filter((p) => p.alive && p.character === 'ange_gardien' && p.id !== deadId && p.gold >= 4)) {
-      s.pendingInterrupts.push({ kind: 'ANGE_GARDIEN', playerId: ag.id, deadId });
+  // Le Croque-Mort : sur mort par 0 or (hors Planche), chaque porteur vivant (≠ le mort)
+  // peut retirer 2 or a un joueur de son choix. Empile apres le Vengeur.
+  if (cause === 'ZERO_GOLD') {
+    for (const cm of s.players.filter((p) => p.alive && p.character === 'croque_mort' && p.id !== deadId)) {
+      s.pendingInterrupts.push({ kind: 'CROQUE_MORT', playerId: cm.id });
     }
   }
-  // Heritage Maudit : un perso offensif mort legue sa Carte (apres l'Ange Gardien,
+  // L'Ange des Abysses : offre de resurrection sur mort par 0 or (hors Gouverneur),
+  // a chaque Ange vivant solvable (≥3 or, ≠ le mort). Empile apres le Croque-Mort.
+  if (cause === 'ZERO_GOLD' && dead && dead.character !== 'gouverneur') {
+    for (const ag of s.players.filter((p) => p.alive && p.character === 'ange_abysses' && p.id !== deadId && p.gold >= 3)) {
+      s.pendingInterrupts.push({ kind: 'ANGE_ABYSSES', playerId: ag.id, deadId });
+    }
+  }
+  // Heritage : un Spectre mort (Flibustier, Canonniere) legue sa Carte (apres l'Ange,
   // pour qu'une resurrection annule le besoin de legs). On legue le perso primaire
-  // s'il est offensif, ET chaque perso offensif herite detenu.
+  // s'il est Spectre, ET chaque perso Spectre herite detenu.
   if (dead) {
-    const offensiveHeld = [dead.character, ...(dead.inheritedCharacters ?? [])].filter((c) => OFFENSIVE_IDS.has(c));
-    for (const offChar of offensiveHeld) {
-      s.pendingInterrupts.push({ kind: 'HERITAGE', playerId: dead.id, character: offChar });
+    const spectresHeld = [dead.character, ...(dead.inheritedCharacters ?? [])].filter((c) => SPECTRE_IDS.has(c));
+    for (const spChar of spectresHeld) {
+      s.pendingInterrupts.push({ kind: 'HERITAGE', playerId: dead.id, character: spChar });
     }
   }
 }
@@ -82,13 +83,12 @@ export function enqueueNeighborGainOffer(s: GameState, gainerId: string): void {
  * @param preGold or de la victime AVANT le coup ; `realized` la perte effective.
  */
 export function enqueueAbilityLossOffers(
-  s: GameState, attackerId: string, victimId: string, preGold: number, realized: number,
+  s: GameState, _attackerId: string, victimId: string, preGold: number, realized: number,
 ): void {
   if (realized <= 0) return;
   const victim = s.players.find((p) => p.id === victimId);
-  const lethal = !!victim && !victim.alive;
   s.pendingInterrupts ??= [];
-  // Gardien de l'Ancre : redirige toute la perte (en PREMIER, avant Maitre et Capitaine)
+  // Gardien de l'Ancre : redirige toute la perte (en PREMIER, avant le Maitre de la Poudre)
   // pour pouvoir l'annuler avant son amplification/exploitation.
   for (const ga of s.players.filter((p) => p.alive && p.character === 'gardien_ancre' && p.id !== victimId)) {
     s.pendingInterrupts.push({ kind: 'GARDIEN_ANCRE', playerId: ga.id, victimId, amount: realized, preGold, lethal: !!victim && !victim.alive });
@@ -99,10 +99,12 @@ export function enqueueAbilityLossOffers(
       s.pendingInterrupts.push({ kind: 'MAITRE_POUDRE', playerId: mp.id, victimId });
     }
   }
-  // Capitaine : si la victime est morte du coup, prendre 1 or au tueur.
-  if (lethal) {
-    for (const cap of s.players.filter((p) => p.alive && p.character === 'capitaine' && p.id !== attackerId && p.id !== victimId)) {
-      s.pendingInterrupts.push({ kind: 'CAPITAINE', playerId: cap.id, killerId: attackerId, victimId });
+  // L'Assassin des Brumes : sur une perte subie par la victime, propose de retirer 2 or
+  // a ses deux voisins. Une seule fois par tour (pas de doublon d'offre en file).
+  if (!s._assassinUsed) {
+    for (const as of s.players.filter((p) => p.alive && p.character === 'assassin_brumes' && p.id !== victimId)) {
+      if (s.pendingInterrupts.some((o) => o.kind === 'ASSASSIN_BRUMES')) break;
+      s.pendingInterrupts.push({ kind: 'ASSASSIN_BRUMES', playerId: as.id, victimId });
     }
   }
 }
@@ -113,27 +115,32 @@ export function enqueueAbilityLossOffers(
  */
 export function offerValid(s: GameState, offer: PassiveOffer): boolean {
   switch (offer.kind) {
-    case 'PIRATE_VENGEUR':
-      // Le vengeur est mort ; l'offre tient s'il existe au moins une cible vivante.
+    case 'VENGEUR':
+      // Le Vengeur est mort ; l'offre tient s'il existe au moins une cible vivante.
       return s.players.some((p) => p.alive && p.id !== offer.playerId);
-    case 'ANGE_GARDIEN': {
+    case 'ANGE_ABYSSES': {
       const ange = s.players.find((p) => p.id === offer.playerId);
       const dead = s.players.find((p) => p.id === offer.deadId);
-      // Tient si l'Ange est vivant & solvable et que la cible est toujours morte.
-      return !!ange && ange.alive && ange.gold >= 4 && !!dead && !dead.alive;
+      // Tient si l'Ange est vivant & solvable (≥3) et que la cible est toujours morte.
+      return !!ange && ange.alive && ange.gold >= 3 && !!dead && !dead.alive;
     }
-    case 'CAPITAINE': {
-      const cap = s.players.find((p) => p.id === offer.playerId);
-      const killer = s.players.find((p) => p.id === offer.killerId);
-      const victim = s.players.find((p) => p.id === offer.victimId);
-      // Tient si le Capitaine vit, le tueur vit & solvable (pour lui prendre 1) et la victime est bien morte.
-      return !!cap && cap.alive && !!killer && killer.alive && killer.gold > 0 && !!victim && !victim.alive;
+    case 'CROQUE_MORT': {
+      const cm = s.players.find((p) => p.id === offer.playerId);
+      // Tient si le Croque-Mort vit et qu'il existe au moins une cible vivante (≠ lui).
+      return !!cm && cm.alive && s.players.some((p) => p.alive && p.id !== offer.playerId);
     }
     case 'MAITRE_POUDRE': {
       const mp = s.players.find((p) => p.id === offer.playerId);
       const victim = s.players.find((p) => p.id === offer.victimId);
       // Tient si le Maitre est vivant & solvable (or > 0) et que la victime est toujours vivante.
       return !!mp && mp.alive && mp.gold > 0 && !!victim && victim.alive;
+    }
+    case 'ASSASSIN_BRUMES': {
+      const as = s.players.find((p) => p.id === offer.playerId);
+      if (!as || !as.alive || s._assassinUsed) return false;
+      // Tient s'il existe au moins un voisin vivant de la victime a frapper.
+      const [l, r] = neighbors(s, offer.victimId);
+      return s.players.some((p) => p.alive && (p.id === l || p.id === r));
     }
     case 'GARDIEN_ANCRE': {
       const ga = s.players.find((p) => p.id === offer.playerId);
@@ -159,10 +166,11 @@ export function offerValid(s: GameState, offer: PassiveOffer): boolean {
 /** id -> CharacterId du passif (pour les events). */
 function passiveCharacter(offer: PassiveOffer): CharacterId {
   switch (offer.kind) {
-    case 'PIRATE_VENGEUR': return 'pirate_vengeur';
-    case 'ANGE_GARDIEN': return 'ange_gardien';
-    case 'CAPITAINE': return 'capitaine';
+    case 'VENGEUR': return 'vengeur';
+    case 'ANGE_ABYSSES': return 'ange_abysses';
+    case 'CROQUE_MORT': return 'croque_mort';
     case 'MAITRE_POUDRE': return 'maitre_poudre';
+    case 'ASSASSIN_BRUMES': return 'assassin_brumes';
     case 'GARDIEN_ANCRE': return 'gardien_ancre';
     case 'BANQUIER': return 'banquier';
     case 'HERITAGE': return offer.character;
@@ -205,34 +213,38 @@ export function applyPassive(s: GameState, action: Action): GameEvent[] {
   }
 
   switch (action.type) {
-    case 'PIRATE_VENGEUR_STRIKE': {
+    case 'VENGEUR_STRIKE': {
       const target = s.players.find((p) => p.id === action.targetId);
-      if (!target || !target.alive) throw new Error('Cible invalide (Pirate Vengeur)');
-      changeGold(s, target, -5, events, 'LOSS');
-      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'pirate_vengeur', playerId: offer.playerId });
+      if (!target || !target.alive) throw new Error('Cible invalide (Vengeur)');
+      changeGold(s, target, -4, events, 'LOSS', offer.playerId);
+      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'vengeur', playerId: offer.playerId });
       return events;
     }
-    case 'ANGE_GARDIEN_REVIVE': {
+    case 'ANGE_ABYSSES_REVIVE': {
       const ange = s.players.find((p) => p.id === offer.playerId)!;
       // deadId lu sur l'Action (type-narrowing propre, vs offer.deadId).
       const dead = s.players.find((p) => p.id === action.deadId);
-      if (!dead || dead.alive) throw new Error('Cible deja vivante (Ange Gardien)');
-      if (ange.gold < 4) throw new Error('Or insuffisant (Ange Gardien)');
+      if (!dead || dead.alive) throw new Error('Cible deja vivante (Ange des Abysses)');
+      if (ange.gold < 3) throw new Error('Or insuffisant (Ange des Abysses)');
+      // Resurrection : le ressuscite renait avec autant d'or qu'un jet de de (1-6),
+      // plafonne a son maximum. Determinisme : graine par tour + compteur de jets.
+      const rollIndex = s._angeRollCount ?? 0;
+      s._angeRollCount = rollIndex + 1;
+      const roll = createRng(roundSeed(s.rngSeed, s.round, ANGE_SALT) + rollIndex).die(6);
+      const revived = Math.min(roll, dead.maxGold);
       dead.alive = true;
-      dead.gold = 2;
-      events.push({ type: 'PLAYER_REVIVED', playerId: dead.id, byPlayerId: ange.id, gold: 2 });
-      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'ange_gardien', playerId: ange.id });
-      changeGold(s, ange, -4, events, 'LOSS'); // peut tuer l'Ange (cascade)
+      dead.gold = revived;
+      events.push({ type: 'PLAYER_REVIVED', playerId: dead.id, byPlayerId: ange.id, gold: revived });
+      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'ange_abysses', playerId: ange.id });
+      changeGold(s, ange, -3, events, 'LOSS'); // peut tuer l'Ange (cascade)
       return events;
     }
-    case 'CAPITAINE_TAKE': {
-      const cap = s.players.find((p) => p.id === offer.playerId)!;
-      const killer = s.players.find((p) => p.id === action.killerId);
-      if (!killer || !killer.alive || killer.gold <= 0) throw new Error('Tueur invalide (Capitaine)');
-      // Transfert NEUTRAL (vol, non modifie par l'Ile) : -1 tueur, +1 Capitaine.
-      changeGold(s, killer, -1, events, 'NEUTRAL');
-      changeGold(s, cap, +1, events, 'NEUTRAL');
-      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'capitaine', playerId: cap.id });
+    case 'CROQUE_MORT_STRIKE': {
+      const cm = s.players.find((p) => p.id === offer.playerId)!;
+      const target = s.players.find((p) => p.id === action.targetId);
+      if (!target || !target.alive) throw new Error('Cible invalide (Croque-Mort)');
+      changeGold(s, target, -2, events, 'LOSS', cm.id); // peut tuer la cible (cascade)
+      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'croque_mort', playerId: cm.id });
       return events;
     }
     case 'MAITRE_POUDRE_SPEND': {
@@ -243,8 +255,19 @@ export function applyPassive(s: GameState, action: Action): GameEvent[] {
       if (mp.gold < k) throw new Error('Or insuffisant (Maitre de la Poudre)');
       if (!victim || !victim.alive) throw new Error('Cible invalide (Maitre de la Poudre)');
       changeGold(s, mp, -k, events, 'NEUTRAL');   // depense du Maitre (non aggravee par l'Ile)
-      changeGold(s, victim, -k, events, 'LOSS');  // perte infligee a la victime (peut la tuer)
+      changeGold(s, victim, -k, events, 'LOSS', mp.id);  // perte infligee a la victime (peut la tuer)
       events.push({ type: 'PASSIVE_TRIGGERED', passive: 'maitre_poudre', playerId: mp.id });
+      return events;
+    }
+    case 'ASSASSIN_BRUMES_STRIKE': {
+      const as = s.players.find((p) => p.id === offer.playerId)!;
+      const [l, r] = neighbors(s, action.victimId);
+      s._assassinUsed = true; // 1x/tour, pose avant les pertes
+      for (const nid of [l, r]) {
+        const n = s.players.find((p) => p.alive && p.id === nid);
+        if (n) changeGold(s, n, -2, events, 'LOSS', as.id); // perte directe (peut tuer, cascade des morts)
+      }
+      events.push({ type: 'PASSIVE_TRIGGERED', passive: 'assassin_brumes', playerId: as.id });
       return events;
     }
     case 'GARDIEN_ANCRE_ABSORB': {
@@ -262,7 +285,7 @@ export function applyPassive(s: GameState, action: Action): GameEvent[] {
         const restore = o.preGold - victim.gold;
         if (restore > 0) {
           victim.gold = o.preGold;
-          events.push({ type: 'GOLD_CHANGED', playerId: victim.id, delta: restore, gold: victim.gold });
+          events.push({ type: 'GOLD_CHANGED', playerId: victim.id, delta: restore, gold: victim.gold, byPlayerId: ga.id });
         }
       }
       events.push({ type: 'PASSIVE_TRIGGERED', passive: 'gardien_ancre', playerId: ga.id });
@@ -300,16 +323,18 @@ export function enumeratePassiveActions(s: GameState): Action[] {
   const me = req.playerId;
   const offer = req.offer;
   const actions: Action[] = [{ type: 'PASSIVE_SKIP', playerId: me }];
-  if (offer.kind === 'PIRATE_VENGEUR') {
+  if (offer.kind === 'VENGEUR') {
     for (const t of s.players.filter((p) => p.alive && p.id !== me)) {
-      actions.push({ type: 'PIRATE_VENGEUR_STRIKE', playerId: me, targetId: t.id });
+      actions.push({ type: 'VENGEUR_STRIKE', playerId: me, targetId: t.id });
     }
   }
-  if (offer.kind === 'ANGE_GARDIEN') {
-    actions.push({ type: 'ANGE_GARDIEN_REVIVE', playerId: me, deadId: offer.deadId });
+  if (offer.kind === 'ANGE_ABYSSES') {
+    actions.push({ type: 'ANGE_ABYSSES_REVIVE', playerId: me, deadId: offer.deadId });
   }
-  if (offer.kind === 'CAPITAINE') {
-    actions.push({ type: 'CAPITAINE_TAKE', playerId: me, killerId: offer.killerId });
+  if (offer.kind === 'CROQUE_MORT') {
+    for (const t of s.players.filter((p) => p.alive && p.id !== me)) {
+      actions.push({ type: 'CROQUE_MORT_STRIKE', playerId: me, targetId: t.id });
+    }
   }
   if (offer.kind === 'MAITRE_POUDRE') {
     const mp = s.players.find((p) => p.id === me);
@@ -317,6 +342,9 @@ export function enumeratePassiveActions(s: GameState): Action[] {
     for (let k = 1; k <= maxK; k++) {
       actions.push({ type: 'MAITRE_POUDRE_SPEND', playerId: me, victimId: offer.victimId, amount: k });
     }
+  }
+  if (offer.kind === 'ASSASSIN_BRUMES') {
+    actions.push({ type: 'ASSASSIN_BRUMES_STRIKE', playerId: me, victimId: offer.victimId });
   }
   if (offer.kind === 'GARDIEN_ANCRE') {
     actions.push({ type: 'GARDIEN_ANCRE_ABSORB', playerId: me, victimId: offer.victimId });

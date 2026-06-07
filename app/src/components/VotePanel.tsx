@@ -1,13 +1,16 @@
-// VotePanel.tsx — Panneau de la Planche : coût + décompte des voix.
+// VotePanel.tsx — Panneau de la Planche : coût + décompte des voix (barres animées).
 //
-// Visible seulement quand `votePanel(view)` est non-null. Les actions de vote
-// passent par ActionBar. Style « bois / cordage » sur fond cramoisi sombre.
+// Visible seulement quand votePanel(view) est non-null. Les actions de vote
+// passent par ActionBar. Barres animées en Moti (largeur proportionnelle aux
+// voix). Aucun emoji : icône ancre via le wrapper Icon.
 
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { MotiView } from 'moti';
 import { votePanel } from '@oye/client-core';
 import type { PlayerView } from '@oye/server';
 import { COLORS, FONTS, RADIUS } from '../theme';
+import { Icon } from './Icon';
 
 interface VotePanelProps {
   view: PlayerView;
@@ -22,7 +25,10 @@ export function VotePanel({ view }: VotePanelProps): React.JSX.Element | null {
   return (
     <View style={styles.wrap}>
       <View style={styles.header}>
-        <Text style={styles.title}>⚓ La Planche</Text>
+        <View style={styles.titleRow}>
+          <Icon name="sword-cross" size={17} color={COLORS.dangerBright} />
+          <Text style={styles.title}>La Planche</Text>
+        </View>
         <Text style={styles.cost}>Vote : {panneau.cost} or</Text>
       </View>
 
@@ -36,8 +42,10 @@ export function VotePanel({ view }: VotePanelProps): React.JSX.Element | null {
                 {ligne.name}
               </Text>
               <View style={styles.barTrack}>
-                <View
-                  style={[styles.barFill, { width: `${(ligne.votes / maxVotes) * 100}%` }]}
+                <MotiView
+                  animate={{ width: `${(ligne.votes / maxVotes) * 100}%` }}
+                  transition={{ type: 'timing', duration: 420 }}
+                  style={styles.barFill}
                 />
               </View>
               <Text style={styles.votes}>{ligne.votes}</Text>
@@ -62,6 +70,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 10,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   title: {
     fontSize: 16,
@@ -91,7 +104,7 @@ const styles = StyleSheet.create({
     width: 90,
     fontSize: 13,
     color: COLORS.parchment,
-    fontWeight: '600',
+    fontFamily: FONTS.body,
   },
   barTrack: {
     flex: 1,
@@ -110,6 +123,6 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     fontSize: 14,
     color: COLORS.goldBright,
-    fontWeight: '800',
+    fontFamily: FONTS.title,
   },
 });

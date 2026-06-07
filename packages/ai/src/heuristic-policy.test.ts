@@ -120,16 +120,20 @@ describe('HeuristicPolicy — Flibustier', () => {
     expect(action).toEqual({ type: 'FLIBUSTIER_SHOOT', playerId: 'p1', character: 'flibustier', targetId: 'p4' });
   });
 
-  it('(3) sans ennemi connu → SKIP (ne tire pas allie/inconnu)', () => {
+  it('(3) sans ennemi connu → tire sur le plus riche non-allie (inconnu), JAMAIS l allie connu', () => {
+    // Nouveau comportement : a defaut d'ennemi connu, le bot agit sur la cible
+    // hostile (non-soi, non-allie-connu) la plus riche — ici l'inconnu p3 —
+    // mais ne tire jamais l'allie connu p2.
     const players = [
       makePlayer('p1', Faction.PIRATE, { character: 'flibustier' }),
-      makePlayer('p2', Faction.PIRATE, { gold: 6 }), // allie connu
-      makePlayer('p3', Faction.NOBLE, { gold: 6 }), // inconnu (pas de peek)
+      makePlayer('p2', Faction.PIRATE, { gold: 7 }), // allie connu, le plus riche -> jamais cible
+      makePlayer('p3', Faction.NOBLE, { gold: 6 }), // inconnu (pas de peek) -> cible
+      makePlayer('p4', Faction.NOBLE, { gold: 2 }), // inconnu plus pauvre
     ];
     const log: GameEvent[] = [peek('p1', 'p2', Faction.PIRATE)];
     const state = makeState(players, { type: 'ABILITY', playerId: 'p1', character: 'flibustier' }, log);
     const action = new HeuristicPolicy(1).decide(state, 'p1');
-    expect(action).toEqual({ type: 'ABILITY_SKIP', playerId: 'p1', character: 'flibustier' });
+    expect(action).toEqual({ type: 'FLIBUSTIER_SHOOT', playerId: 'p1', character: 'flibustier', targetId: 'p3' });
   });
 });
 
@@ -240,8 +244,8 @@ describe('HeuristicPolicy — VOTE_TARGET', () => {
 describe('HeuristicPolicy — passifs reactifs', () => {
   it('(8a) Ange Gardien ressuscite un allie connu (mort)', () => {
     const dead = makePlayer('p2', Faction.PIRATE, { alive: false, gold: 0 });
-    const offer: PassiveOffer = { kind: 'ANGE_GARDIEN', playerId: 'p1', deadId: 'p2' };
-    const players = [makePlayer('p1', Faction.PIRATE, { character: 'ange_gardien', gold: 6 }), dead];
+    const offer: PassiveOffer = { kind: 'ANGE_ABYSSES', playerId: 'p1', deadId: 'p2' };
+    const players = [makePlayer('p1', Faction.PIRATE, { character: 'ange_abysses', gold: 6 }), dead];
     const state = makeState(players, { type: 'PASSIVE', playerId: 'p1', offer }, [], {
       pendingInterrupts: [offer],
     });
@@ -249,27 +253,13 @@ describe('HeuristicPolicy — passifs reactifs', () => {
     const action = new HeuristicPolicy(1).decide(state, 'p1');
     expect(legal).toContainEqual(action);
     // p2 est mort donc allie connu (faction revelee) -> revive.
-    expect(action).toEqual({ type: 'ANGE_GARDIEN_REVIVE', playerId: 'p1', deadId: 'p2' });
-  });
-
-  it('(8b) Capitaine prend au tueur', () => {
-    const offer: PassiveOffer = { kind: 'CAPITAINE', playerId: 'p1', killerId: 'p3', victimId: 'p2' };
-    const players = [
-      makePlayer('p1', Faction.PIRATE, { character: 'capitaine' }),
-      makePlayer('p2', Faction.PIRATE, { alive: false }),
-      makePlayer('p3', Faction.NOBLE, { gold: 5 }),
-    ];
-    const state = makeState(players, { type: 'PASSIVE', playerId: 'p1', offer }, [], {
-      pendingInterrupts: [offer],
-    });
-    const action = new HeuristicPolicy(1).decide(state, 'p1');
-    expect(action).toEqual({ type: 'CAPITAINE_TAKE', playerId: 'p1', killerId: 'p3' });
+    expect(action).toEqual({ type: 'ANGE_ABYSSES_REVIVE', playerId: 'p1', deadId: 'p2' });
   });
 
   it('(8c) Pirate Vengeur frappe l ennemi connu', () => {
-    const offer: PassiveOffer = { kind: 'PIRATE_VENGEUR', playerId: 'p1' };
+    const offer: PassiveOffer = { kind: 'VENGEUR', playerId: 'p1' };
     const players = [
-      makePlayer('p1', Faction.PIRATE, { character: 'pirate_vengeur', gold: 3 }),
+      makePlayer('p1', Faction.PIRATE, { character: 'vengeur', gold: 3 }),
       makePlayer('p2', Faction.PIRATE, { gold: 6 }), // allie connu
       makePlayer('p3', Faction.NOBLE, { gold: 4 }), // ennemi connu
     ];
@@ -280,7 +270,7 @@ describe('HeuristicPolicy — passifs reactifs', () => {
     const legal = enumerateLegalActions(state, 'p1');
     const action = new HeuristicPolicy(1).decide(state, 'p1');
     expect(legal).toContainEqual(action);
-    expect(action).toEqual({ type: 'PIRATE_VENGEUR_STRIKE', playerId: 'p1', targetId: 'p3' });
+    expect(action).toEqual({ type: 'VENGEUR_STRIKE', playerId: 'p1', targetId: 'p3' });
   });
 });
 
@@ -318,10 +308,111 @@ describe('HeuristicPolicy — Equipage Maudit', () => {
     expect(action).toEqual({ type: 'EQUIPAGE_OFFRANDE', playerId: 'p1', targetId: 'p2' });
   });
 
-  it('(9c) PASS si ni ennemi ni allie connu', () => {
+  it('(9c) sans info de faction → agit (action concrete legale), pas PASS', () => {
+    // Nouveau comportement (#36) : le repli prefere agir plutot que passer.
+    // Sans ennemi ni allie connu, le bot delegue au repli qui choisit une action
+    // concrete et legale (deterministe par graine), JAMAIS EQUIPAGE_PASS.
     const state = equipageState([]); // aucune info
+    const legal = enumerateLegalActions(state, 'p1');
     const action = new HeuristicPolicy(1).decide(state, 'p1');
-    expect(action).toEqual({ type: 'EQUIPAGE_PASS', playerId: 'p1' });
+    expect(legal).toContainEqual(action);
+    expect(action.type).not.toBe('EQUIPAGE_PASS');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// (11) Capacites actives nouvellement gerees : le bot AGIT (info publique).
+// ---------------------------------------------------------------------------
+
+describe('HeuristicPolicy — capacites actives (agit sur inconnu/riche)', () => {
+  it('(11a) Charmeur endort le plus riche non-allie ; jamais l allie connu', () => {
+    const players = [
+      makePlayer('p1', Faction.PIRATE, { character: 'charmeur' }),
+      makePlayer('p2', Faction.PIRATE, { gold: 7 }), // allie connu, le plus riche -> jamais
+      makePlayer('p3', Faction.NOBLE, { gold: 6 }), // inconnu, le plus riche hostile
+      makePlayer('p4', Faction.NOBLE, { gold: 2 }), // inconnu plus pauvre
+    ];
+    const log: GameEvent[] = [peek('p1', 'p2', Faction.PIRATE)];
+    const state = makeState(players, { type: 'ABILITY', playerId: 'p1', character: 'charmeur' }, log);
+    const action = new HeuristicPolicy(1).decide(state, 'p1');
+    expect(action).toEqual({ type: 'CHARMEUR_SLEEP', playerId: 'p1', character: 'charmeur', targetId: 'p3' });
+  });
+
+  it('(11b) Sorciere ensorcelle l ennemi connu le plus riche', () => {
+    const players = [
+      makePlayer('p1', Faction.PIRATE, { character: 'sorciere' }),
+      makePlayer('p2', Faction.NOBLE, { gold: 3 }), // ennemi connu
+      makePlayer('p3', Faction.NOBLE, { gold: 6 }), // ennemi connu, le plus riche
+    ];
+    const log: GameEvent[] = [peek('p1', 'p2', Faction.NOBLE), peek('p1', 'p3', Faction.NOBLE)];
+    const state = makeState(players, { type: 'ABILITY', playerId: 'p1', character: 'sorciere' }, log);
+    const action = new HeuristicPolicy(1).decide(state, 'p1');
+    expect(action).toEqual({ type: 'SORCIERE_BEWITCH', playerId: 'p1', character: 'sorciere', targetId: 'p3' });
+  });
+
+  it('(11c) Singe echange avec un adversaire (agit, ne passe pas)', () => {
+    const players = [
+      makePlayer('p1', Faction.PIRATE, { character: 'singe' }),
+      makePlayer('p2', Faction.NOBLE, { gold: 6, character: 'medecin' }),
+      makePlayer('p3', Faction.NOBLE, { gold: 2, character: 'oracle' }),
+    ];
+    const state = makeState(players, { type: 'ABILITY', playerId: 'p1', character: 'singe' }, []);
+    const legal = enumerateLegalActions(state, 'p1');
+    const action = new HeuristicPolicy(1).decide(state, 'p1');
+    expect(legal).toContainEqual(action);
+    expect(action.type).toBe('SINGE_SWAP');
+  });
+
+  it('(11d) Voleuse vole un inconnu a defaut d ennemi connu (jamais l allie)', () => {
+    // 2 joueurs : p1 voleuse, p2 inconnu -> la victime imposee par le moteur est p2.
+    const players = [
+      makePlayer('p1', Faction.PIRATE, { character: 'voleuse' }),
+      makePlayer('p2', Faction.NOBLE, { gold: 6 }), // inconnu
+    ];
+    const state = makeState(players, { type: 'ABILITY', playerId: 'p1', character: 'voleuse' }, []);
+    const legal = enumerateLegalActions(state, 'p1');
+    const action = new HeuristicPolicy(1).decide(state, 'p1');
+    expect(legal).toContainEqual(action);
+    expect(action.type).toBe('VOLEUSE_STEAL');
+  });
+
+  it('(11e) Cuistot distribue le de a SOI (allocation la plus favorable)', () => {
+    const players = [
+      makePlayer('p1', Faction.PIRATE, { character: 'cuistot', gold: 2 }),
+      makePlayer('p2', Faction.NOBLE, { gold: 3 }),
+    ];
+    const state = makeState(players, { type: 'ABILITY', playerId: 'p1', character: 'cuistot' }, [], {
+      cuistotRoll: 3,
+    });
+    const legal = enumerateLegalActions(state, 'p1');
+    const action = new HeuristicPolicy(1).decide(state, 'p1');
+    expect(legal).toContainEqual(action);
+    expect(action.type).toBe('CUISTOT_DISTRIBUTE');
+    if (action.type === 'CUISTOT_DISTRIBUTE') {
+      expect(action.allocations.p1).toBe(3); // tout le de pour soi
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// (12) Equite (#32) : aucune cible hostile sur un ALLIE connu, meme si la
+// faction reelle est en etat. Le bot n'agit que via classify (info legitime).
+// ---------------------------------------------------------------------------
+
+describe('HeuristicPolicy — equite (#32)', () => {
+  it('(12) Flibustier ne tire JAMAIS un allie connu, meme s il est le plus riche', () => {
+    // p2 allie connu (riche) ; p3 inconnu (moins riche). Le bot doit tirer p3,
+    // jamais p2 — la faction reelle de p3 (NOBLE = ennemi) n'est PAS lisible.
+    const players = [
+      makePlayer('p1', Faction.PIRATE, { character: 'flibustier' }),
+      makePlayer('p2', Faction.PIRATE, { gold: 7 }), // allie connu, le plus riche
+      makePlayer('p3', Faction.PIRATE, { gold: 4 }), // ALLIE reel mais INCONNU du bot
+    ];
+    const log: GameEvent[] = [peek('p1', 'p2', Faction.PIRATE)];
+    const state = makeState(players, { type: 'ABILITY', playerId: 'p1', character: 'flibustier' }, log);
+    const action = new HeuristicPolicy(1).decide(state, 'p1');
+    // Cible le seul non-allie-connu (p3), JAMAIS l'allie connu p2.
+    expect(action).toEqual({ type: 'FLIBUSTIER_SHOOT', playerId: 'p1', character: 'flibustier', targetId: 'p3' });
   });
 });
 

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Oye — maquette</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink-900:#08121a; --ink-850:#0c1922; --ink-800:#10212c; --ink-700:#17303d;
+    --brass:#c8a24c; --brass-bright:#e7cd86; --brass-deep:#8a6f30;
+    --cream:#efe6d2; --muted:#90a3b0; --faint:#5c6e7b;
+    --noble:#6f9bc4; --ecume:#b14a40; --pirate:#cf9d3f;
+    --line:rgba(200,162,76,.22);
+    --sans:'Inter',-apple-system,system-ui,sans-serif;
+    --serif:'Cinzel',Georgia,serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:var(--sans);
+    background:var(--ink-900);
+    color:var(--cream);
+    -webkit-font-smoothing:antialiased;
+    display:flex;align-items:center;justify-content:center;
+  }
+  /* Cadre téléphone */
+  .phone{
+    position:relative;width:393px;height:852px;overflow:hidden;
+    background:
+      radial-gradient(120% 60% at 50% 30%, rgba(200,162,76,.10), transparent 60%),
+      radial-gradient(140% 80% at 50% 8%, #16303d 0%, #0c1a24 42%, #070f16 100%);
+  }
+  /* Texture grain subtile */
+  .grain{position:absolute;inset:0;opacity:.05;pointer-events:none;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");}
+  /* Vignette */
+  .vignette{position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(120% 75% at 50% 42%, transparent 55%, rgba(3,8,12,.7) 100%);}
+  .safe{position:absolute;inset:0;padding:54px 16px 28px;display:flex;flex-direction:column;gap:14px}
+
+  /* ---------- Top bar (Option A — minimal centré, sans boîte) ---------- */
+  .topbar{display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 0 2px}
+  .tb-phase{font-family:var(--serif);font-weight:900;font-size:22px;letter-spacing:3px;text-transform:uppercase;color:var(--cream);text-shadow:0 2px 10px rgba(0,0,0,.4)}
+  .tb-rule{width:118px;height:1px;background:linear-gradient(90deg,transparent,var(--brass),transparent)}
+  .tb-meta{display:flex;align-items:center;gap:14px;font-size:12.5px;color:var(--muted);font-weight:500}
+  .tb-meta b{color:var(--brass-bright);font-weight:700}
+  .island{display:flex;align-items:center;gap:6px}
+  .island .dot{width:7px;height:7px;border-radius:50%;background:var(--ecume);box-shadow:0 0 8px rgba(177,74,64,.8)}
+
+  /* ---------- Opponents rail ---------- */
+  .rail-wrap{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center}
+  .rail{display:flex;gap:14px;overflow-x:auto;padding:6px 2px 10px;scrollbar-width:none}
+  .rail::-webkit-scrollbar{display:none}
+  .seat{flex:0 0 auto;width:120px;display:flex;flex-direction:column;align-items:center;gap:7px}
+  .card{position:relative;width:120px;aspect-ratio:.715;border-radius:13px;overflow:hidden;
+    background:#0a131c;
+    box-shadow:0 12px 22px rgba(0,0,0,.55), 0 2px 4px rgba(0,0,0,.4);
+    border:1.5px solid var(--brass-deep);}
+  .card img{width:100%;height:100%;object-fit:cover;display:block}
+  .card .keyline{position:absolute;inset:3px;border:1px solid rgba(231,205,134,.35);border-radius:9px;pointer-events:none}
+  .card .gloss{position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(180deg, rgba(255,250,235,.16), transparent 34%);}
+  .seat.active .card{border-color:var(--brass-bright);
+    box-shadow:0 0 0 1px rgba(231,205,134,.5), 0 0 26px rgba(231,205,134,.42), 0 14px 24px rgba(0,0,0,.55);
+    transform:translateY(-6px)}
+  .seat.active .card .keyline{border-color:rgba(231,205,134,.8)}
+
+  .seat-info{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%}
+  .seat-name{font-size:12.5px;font-weight:600;color:var(--cream);letter-spacing:.2px;max-width:118px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meta{display:flex;align-items:center;gap:8px}
+  .tag{display:flex;align-items:center;gap:4px;font-size:9.5px;font-weight:600;letter-spacing:1px;text-transform:uppercase;
+    padding:2px 7px;border-radius:999px;border:1px solid;}
+  .tag.day{color:#e7cd86;border-color:rgba(231,205,134,.5)}
+  .tag.night{color:#9db8e0;border-color:rgba(157,184,224,.5)}
+  .tag svg{width:11px;height:11px}
+  .gold{display:flex;align-items:center;gap:4px;font-weight:700;font-size:14px;color:var(--brass-bright)}
+  .gold img{width:17px;height:17px}
+  .gold .max{color:var(--faint);font-weight:500;font-size:12px}
+  .dead .card{filter:grayscale(.85) brightness(.5)}
+  .dead .seat-name{color:var(--faint)}
+  .skullbadge{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  .skullbadge svg{width:46px;height:46px;opacity:.92}
+
+  /* ---------- Player ---------- */
+  .player{display:flex;flex-direction:column;align-items:center;gap:7px}
+  .hero{position:relative;width:140px;aspect-ratio:.715;border-radius:15px;overflow:hidden;
+    border:2px solid var(--brass);background:#0a131c;
+    box-shadow:0 0 0 1px rgba(231,205,134,.25), 0 0 22px rgba(111,155,196,.28), 0 18px 30px rgba(0,0,0,.6);}
+  .hero img{width:100%;height:100%;object-fit:cover}
+  .hero .keyline{position:absolute;inset:4px;border:1px solid rgba(231,205,134,.45);border-radius:10px}
+  .hero .gloss{position:absolute;inset:0;background:linear-gradient(180deg, rgba(255,250,235,.18), transparent 32%)}
+  .hero-name{font-family:var(--serif);font-weight:700;font-size:18px;color:var(--brass-bright);letter-spacing:.4px;
+    text-shadow:0 2px 6px rgba(0,0,0,.5)}
+  .hero-row{display:flex;align-items:center;gap:12px}
+  .faction-chip{font-family:var(--serif);font-weight:700;font-size:11px;letter-spacing:1px;text-transform:uppercase;
+    color:#fff;padding:4px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.3);
+    box-shadow:0 2px 6px rgba(0,0,0,.4)}
+  .faction-chip.noble{background:linear-gradient(180deg,#7ba6cc,#5b85ad)}
+  .hero-gold{display:flex;align-items:center;gap:6px;font-weight:700;font-size:18px;color:var(--brass-bright)}
+  .hero-gold img{width:22px;height:22px}
+  .hero-gold .max{color:var(--faint);font-weight:500;font-size:15px}
+
+  /* ---------- Actions ---------- */
+  .actions-label{font-family:var(--serif);font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--brass);opacity:.9;text-align:center}
+  .actions{display:flex;gap:12px;width:100%}
+  .btn{flex:1;border-radius:14px;padding:15px 12px;text-align:center;cursor:pointer;
+    font-family:var(--serif);font-weight:700;font-size:15px;letter-spacing:.5px;color:var(--cream);
+    background:linear-gradient(180deg, #1d3340, #142532);
+    border:1px solid rgba(231,205,134,.5);
+    box-shadow:0 6px 14px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.06);}
+  .btn.primary{
+    background:linear-gradient(180deg, #d8b258, #a87f2e);
+    color:#1a1206;border-color:#e7cd86;text-shadow:0 1px 0 rgba(255,255,255,.25);
+    box-shadow:0 8px 18px rgba(168,127,46,.4), inset 0 1px 0 rgba(255,255,255,.4);}
+</style>
+</head>
+<body>
+  <div class="phone">
+    <div class="vignette"></div>
+    <div class="grain"></div>
+    <div class="safe">
+
+      <!-- Top bar (Option A) -->
+      <div class="topbar">
+        <div class="tb-phase">Navigation</div>
+        <div class="tb-rule"></div>
+        <div class="tb-meta">
+          <span>Tour <b>2</b></span>
+          <span class="island"><span class="dot"></span>Île du Singe</span>
+        </div>
+      </div>
+
+      <!-- Opponents -->
+      <div class="rail-wrap">
+        <div class="rail">
+          <div class="seat">
+            <div class="card">
+              <img src="../assets/cards/personnages/gouverneur.webp" alt="">
+              <div class="gloss"></div><div class="keyline"></div>
+            </div>
+            <div class="seat-info">
+              <div class="seat-name">Bot 1</div>
+              <div class="gold"><img src="../assets/cards/ui/coin.webp" alt="">10<span class="max">/10</span></div>
+            </div>
+          </div>
+
+          <div class="seat active">
+            <div class="card">
+              <img src="../assets/cards/personnages/charmeur.webp" alt="">
+              <div class="gloss"></div><div class="keyline"></div>
+            </div>
+            <div class="seat-info">
+              <div class="seat-name">Bot 2</div>
+              <div class="gold"><img src="../assets/cards/ui/coin.webp" alt="">7<span class="max">/7</span></div>
+            </div>
+          </div>
+
+          <div class="seat dead">
+            <div class="card">
+              <img src="../assets/cards/personnages/voleuse.webp" alt="">
+              <div class="gloss"></div><div class="keyline"></div>
+              <div class="skullbadge"><svg viewBox="0 0 24 24" fill="#b14a40"><path d="M12 2C7.6 2 4 5.6 4 10c0 2.7 1.3 5 3.4 6.4V19a1 1 0 0 0 1 1H9v-2h2v2h2v-2h2v2h.6a1 1 0 0 0 1-1v-2.6C18.7 15 20 12.7 20 10c0-4.4-3.6-8-8-8zM9 12a1.6 1.6 0 1 1 0-3.2A1.6 1.6 0 0 1 9 12zm6 0a1.6 1.6 0 1 1 0-3.2A1.6 1.6 0 0 1 15 12z"/></svg></div>
+            </div>
+            <div class="seat-info">
+              <div class="seat-name">Bot 3</div>
+              <div class="gold"><img src="../assets/cards/ui/coin.webp" alt="">0<span class="max">/8</span></div>
+            </div>
+          </div>
+
+          <div class="seat">
+            <div class="card">
+              <img src="../assets/cards/personnages/sirene.webp" alt="">
+              <div class="gloss"></div><div class="keyline"></div>
+            </div>
+            <div class="seat-info">
+              <div class="seat-name">Bot 4</div>
+              <div class="gold"><img src="../assets/cards/ui/coin.webp" alt="">5<span class="max">/8</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Player -->
+      <div class="player">
+        <div class="hero">
+          <img src="../assets/cards/personnages/medecin.webp" alt="">
+          <div class="gloss"></div><div class="keyline"></div>
+        </div>
+        <div class="hero-name">Le Médecin de Bord</div>
+        <div class="hero-row">
+          <span class="faction-chip noble">Nobles</span>
+          <span class="hero-gold"><img src="../assets/cards/ui/coin.webp" alt="">7<span class="max">/7</span></span>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="actions-label">Vos actions</div>
+      <div class="actions">
+        <div class="btn">Passer</div>
+        <div class="btn primary">Soigner</div>
+      </div>
+
+    </div>
+  </div>
+</body>
+</html>

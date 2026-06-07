@@ -30,6 +30,8 @@ function view(overrides: Partial<PlayerView> = {}): PlayerView {
     phase: 'NAVIGATION',
     round: 1,
     currentIsland: null,
+    captainId: null,
+    activeId: null,
     myFaction: 'PIRATE',
     myCharacter: 'flibustier',
     myInheritedCharacters: [],
@@ -68,11 +70,10 @@ describe('promptText', () => {
     const a: ActionRequest = { type: 'ABILITY', playerId: 'p1', character: 'flibustier' };
     expect(promptText(view({ awaiting: a }))).toContain('Le Flibustier');
   });
-  it('coherent pour MARCHAND_RESPOND (mentionne le proposeur)', () => {
-    const a: ActionRequest = { type: 'MARCHAND_RESPOND', playerId: 'p1', fromId: 'p2', amount: 2 };
+  it('coherent pour MARIONNETTISTE_OFFER (mentionne la Marionnettiste)', () => {
+    const a: ActionRequest = { type: 'MARIONNETTISTE_OFFER', playerId: 'p1' };
     const text = promptText(view({ awaiting: a }));
-    expect(text).toContain('Bob');
-    expect(text).toContain('2 or');
+    expect(text).toContain('Marionnettiste');
   });
   it('coherent pour VOTE_TARGET', () => {
     const a: ActionRequest = { type: 'VOTE_TARGET', playerId: 'p1' };
@@ -84,7 +85,7 @@ describe('seats', () => {
   it('reflete la redaction : personnage PUBLIC, faction null pour un vivant qui n est pas moi', () => {
     const s = seats(view());
     const bob = s.find((x) => x.id === 'p2')!;
-    expect(bob.characterName).toBe('La Sorciere Vaudou');
+    expect(bob.characterName).toBe('La Sorcière Vaudou');
     expect(bob.factionName).toBeNull();
     expect(bob.isMe).toBe(false);
   });
@@ -155,22 +156,20 @@ describe('actionGroups', () => {
     expect(g[0]!.options[0]!.targetLabel).toBeNull();
   });
 
-  it('GOUVERNEUR GAIN + DRAINs → deux groupes (« Gagner 1 or » sans cible, « Drainer » avec cibles)', () => {
+  it('GOUVERNEUR OFFRIR + SOUSTRAIRE → deux groupes (« Offrir 2 or », « Soustraire 2 or » avec cibles)', () => {
     const v = view({
       legalActions: [
-        { type: 'GOUVERNEUR_ACTION', playerId: 'p1', character: 'gouverneur', mode: 'GAIN' },
-        { type: 'GOUVERNEUR_ACTION', playerId: 'p1', character: 'gouverneur', mode: 'DRAIN', targetId: 'p2' },
-        { type: 'GOUVERNEUR_ACTION', playerId: 'p1', character: 'gouverneur', mode: 'DRAIN', targetId: 'p3' },
+        { type: 'GOUVERNEUR_ACTION', playerId: 'p1', character: 'gouverneur', card: 'OFFRIR', targetId: 'p1' },
+        { type: 'GOUVERNEUR_ACTION', playerId: 'p1', character: 'gouverneur', card: 'SOUSTRAIRE', targetId: 'p2' },
+        { type: 'GOUVERNEUR_ACTION', playerId: 'p1', character: 'gouverneur', card: 'SOUSTRAIRE', targetId: 'p3' },
       ],
     });
     const g = actionGroups(v);
-    expect(g.map((x) => x.verb)).toEqual(['Gagner 1 or', 'Drainer']);
-    const gain = g[0]!;
-    expect(gain.options).toHaveLength(1);
-    expect(gain.options[0]!.targetId).toBeNull();
-    const drain = g[1]!;
-    expect(drain.options).toHaveLength(2);
-    expect(drain.options.map((o) => o.targetLabel)).toEqual(['Bob', 'Carol']);
+    expect(g.map((x) => x.verb)).toEqual(['Offrir 2 or', 'Soustraire 2 or']);
+    expect(g[0]!.options).toHaveLength(1);
+    const soustraire = g[1]!;
+    expect(soustraire.options).toHaveLength(2);
+    expect(soustraire.options.map((o) => o.targetLabel)).toEqual(['Bob', 'Carol']);
   });
 
   it('CARTOGRAPHE_PICK → groupe avec libellés de noms d\'île', () => {
@@ -183,7 +182,7 @@ describe('actionGroups', () => {
     const g = actionGroups(v);
     expect(g).toHaveLength(1);
     expect(g[0]!.verb).toBe('Choisir l\'île');
-    expect(g[0]!.options.map((o) => o.targetLabel)).toEqual(['Caverne doree', 'Ile du Reconfort']);
+    expect(g[0]!.options.map((o) => o.targetLabel)).toEqual(['Caverne dorée', 'Île du Réconfort']);
     expect(g[0]!.options[0]!.targetId).toBe('caverne_doree');
   });
 });

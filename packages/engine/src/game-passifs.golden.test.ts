@@ -160,11 +160,12 @@ function assertEndInvariants(state: GameState, n: number, seed: number): void {
  * DEMOISELLE_STEAL : present dans 3/5 graines (condition d'or conditionnelle) ;
  * non asserte (non-robuste sur 5 graines).
  */
+// NB : a n=20, la distribution deterministe ne place que les 8 premiers passifs
+// (vengeur, demoiselle, somnambule, croque_mort, banquier, pecheur, mendiante,
+// navigateur). Cartographe/Moine/Marionnettiste ne sont donc pas en jeu ici ;
+// on n'asserte que les machineries atteignables a cet effectif.
 const PHASE_PASSIVE_TYPES_REQUIRED = [
-  'CARTOGRAPHE_CHOOSE',
   'NAVIGATEUR_REDRAW',
-  'MOINE_GIVE',
-  'MARCHAND_OFFER',
   'EQUIPAGE_MAUDIT_ACTION',
 ] as const;
 
@@ -196,10 +197,10 @@ describe('golden passifs reactifs', () => {
   // du framework (jamais de blocage, file bornee, invariants) et que toutes
   // les nouvelles machineries sont bien EXERCEES (anti-vacuite).
   for (const seed of [1, 7, 42, 99, 2024]) {
-    it(`partie 26 joueurs : framework solide, jamais de blocage (seed ${seed})`, () => {
-      const { state, steps, encounteredTypes, encounteredOfferKinds } = autoPlay(26, seed);
+    it(`partie 20 joueurs : framework solide, jamais de blocage (seed ${seed})`, () => {
+      const { state, steps, encounteredTypes, encounteredOfferKinds } = autoPlay(20, seed);
       expect(steps).toBeGreaterThan(0);
-      assertEndInvariants(state, 26, seed);
+      assertEndInvariants(state, 20, seed);
 
       // Assertion anti-vacuite : les passifs de phase et mecaniques Plan 3d
       // ont bien ete rencontres. Prouve que le golden exerce les nouvelles

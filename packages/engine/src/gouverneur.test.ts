@@ -15,32 +15,55 @@ function gameWithGouverneurToAct(seed = 1): GameState {
   return s;
 }
 
-describe('Gouverneur', () => {
-  it('DRAIN retire 2 or a une cible', () => {
+describe('Gouverneur — 3 Cartes Action en cycle', () => {
+  it('SOUSTRAIRE retire 2 or a une cible', () => {
     let s = gameWithGouverneurToAct();
     if ((s.awaiting as { character?: string })?.character !== 'gouverneur') return;
     const gov = s.awaiting!.playerId;
     const target = s.players.find((p) => p.alive && p.id !== gov)!;
     const before = target.gold;
-    s = applyAction(s, { type: 'GOUVERNEUR_ACTION', playerId: gov, character: 'gouverneur', mode: 'DRAIN', targetId: target.id }).state;
+    s = applyAction(s, { type: 'GOUVERNEUR_ACTION', playerId: gov, character: 'gouverneur', card: 'SOUSTRAIRE', targetId: target.id }).state;
     expect(s.players.find((p) => p.id === target.id)!.gold).toBe(Math.max(0, before - 2));
   });
 
-  it('GAIN ajoute 1 or au Gouverneur (plafond 10)', () => {
+  it('OFFRIR ajoute 2 or a une cible (lui-meme, plafond 9)', () => {
     let s = gameWithGouverneurToAct(2);
     if ((s.awaiting as { character?: string })?.character !== 'gouverneur') return;
     const gov = s.awaiting!.playerId;
     const before = s.players.find((p) => p.id === gov)!.gold;
-    s = applyAction(s, { type: 'GOUVERNEUR_ACTION', playerId: gov, character: 'gouverneur', mode: 'GAIN' }).state;
-    expect(s.players.find((p) => p.id === gov)!.gold).toBe(Math.min(10, before + 1));
+    s = applyAction(s, { type: 'GOUVERNEUR_ACTION', playerId: gov, character: 'gouverneur', card: 'OFFRIR', targetId: gov }).state;
+    expect(s.players.find((p) => p.id === gov)!.gold).toBe(Math.min(9, before + 2));
   });
 
-  it('enumerateLegalActions propose GAIN + un DRAIN par cible vivante', () => {
+  it('enumerateLegalActions propose les 3 cartes au depart du cycle', () => {
     const s = gameWithGouverneurToAct();
     if ((s.awaiting as { character?: string })?.character !== 'gouverneur') return;
     const gov = s.awaiting!.playerId;
     const legal = enumerateLegalActions(s, gov);
-    expect(legal.some((x) => x.type === 'GOUVERNEUR_ACTION' && x.mode === 'GAIN')).toBe(true);
-    expect(legal.some((x) => x.type === 'GOUVERNEUR_ACTION' && x.mode === 'DRAIN')).toBe(true);
+    expect(legal.some((x) => x.type === 'GOUVERNEUR_ACTION' && x.card === 'SOUSTRAIRE')).toBe(true);
+    expect(legal.some((x) => x.type === 'GOUVERNEUR_ACTION' && x.card === 'OFFRIR')).toBe(true);
+    expect(legal.some((x) => x.type === 'GOUVERNEUR_ACTION' && x.card === 'ECHANGER')).toBe(true);
+  });
+
+  it('une carte deja jouee dans le cycle n est plus proposee ; jouer la 3e reinitialise', () => {
+    const s = gameWithGouverneurToAct();
+    if ((s.awaiting as { character?: string })?.character !== 'gouverneur') return;
+    const gov = s.awaiting!.playerId;
+    s.governorActionsUsed = ['SOUSTRAIRE', 'OFFRIR']; // il ne reste que ECHANGER
+    const legal = enumerateLegalActions(s, gov);
+    expect(legal.every((x) => x.type !== 'GOUVERNEUR_ACTION' || x.card === 'ECHANGER')).toBe(true);
+    const echanger = legal.find((x) => x.type === 'GOUVERNEUR_ACTION' && x.card === 'ECHANGER');
+    expect(echanger).toBeDefined();
+    const r = applyAction(s, echanger!);
+    // Les 3 cartes ont ete jouees -> le cycle se reinitialise.
+    expect(r.state.governorActionsUsed).toEqual([]);
+  });
+
+  it('le Gouverneur peut passer sans consommer de carte', () => {
+    const s = gameWithGouverneurToAct();
+    if ((s.awaiting as { character?: string })?.character !== 'gouverneur') return;
+    const gov = s.awaiting!.playerId;
+    const r = applyAction(s, { type: 'ABILITY_SKIP', playerId: gov, character: 'gouverneur' });
+    expect(r.state.governorActionsUsed ?? []).toEqual([]);
   });
 });

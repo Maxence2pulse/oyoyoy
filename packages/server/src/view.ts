@@ -48,6 +48,10 @@ export interface PlayerView {
   phase: Phase;
   round: number;
   currentIsland: string | null;
+  /** Id du Capitaine du tour (detenteur de la Boussole), ou null. */
+  captainId: string | null;
+  /** Id du joueur dont c'est le tour d'agir (public, pour « X réfléchit… »), ou null. */
+  activeId: string | null;
   myFaction: Faction;
   myCharacter: CharacterId;
   myInheritedCharacters: CharacterId[];
@@ -72,7 +76,14 @@ export function redactEvent(e: GameEvent, viewerId: string): PublicEvent | null 
   if (e.type === 'ORACLE_RESULT' || e.type === 'FACTION_PEEKED') {
     return e.playerId === viewerId ? e : null; // revele une FACTION -> destinataire seul
   }
-  return e; // tout le reste est public (personnage public, seule la faction est secrete)
+  // Secret de la Nuit : audience restreinte -> visible des seuls viewers listes.
+  // On retire le champ `audience` du log expose (sinon il revelerait l'id du Somnambule).
+  if (e.audience !== undefined) {
+    if (!e.audience.includes(viewerId)) return null;
+    const { audience: _omit, ...rest } = e;
+    return rest as PublicEvent;
+  }
+  return e; // sinon public (personnage public, seule la faction est secrete)
 }
 
 /**
@@ -95,8 +106,9 @@ export function playerView(state: GameState, viewerId: string): PlayerView {
     alive: p.alive,
     // Personnage PUBLIC : toujours le vrai personnage.
     character: p.character,
-    // Faction SECRETE : revelee si mort (§2.5) ou si c'est le viewer ; sinon null.
-    faction: !p.alive || p.id === viewerId ? p.faction : null,
+    // Faction SECRETE : revelee si mort, si c'est le viewer, ou si revelee
+    // publiquement (Megalodon) ; sinon null.
+    faction: !p.alive || p.id === viewerId || p.factionRevealed ? p.faction : null,
   }));
 
   const myTurn = state.awaiting !== null && state.awaiting.playerId === viewerId;
@@ -112,6 +124,10 @@ export function playerView(state: GameState, viewerId: string): PlayerView {
     phase: state.phase,
     round: state.round,
     currentIsland: state.currentIsland,
+    captainId: state.captainSeat !== undefined ? (state.players[state.captainSeat]?.id ?? null) : null,
+    // Public : qui agit en ce moment (humain ou bot). Le DÉTAIL de l'action reste
+    // privé/secret ; seule l'identité de l'acteur est exposée (son personnage est public).
+    activeId: state.awaiting?.playerId ?? null,
     myFaction: me.faction,
     myCharacter: me.character,
     myInheritedCharacters: me.inheritedCharacters ?? [],

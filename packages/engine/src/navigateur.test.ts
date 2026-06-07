@@ -45,9 +45,9 @@ function expectedCandidates(seed: number, round: number, n: number): string[] {
 describe('Navigateur — re-tirage payant de la Carte Ile (effet differe)', () => {
   it('cas 1 : Navigateur vivant >1 or -> advance pose NAVIGATEUR_REDRAW, effet non applique', () => {
     const nav = P('n1', 'navigateur', 5);
-    const s = advance(gs([nav, noble()], 3, 2));
+    const s = advance(gs([nav, noble()], 1304, 2));
 
-    const [primary] = expectedCandidates(3, 2, 1);
+    const [primary] = expectedCandidates(1304, 2, 1);
     expect(primary).toBe('mauvais_oeil');
     expect(s.awaiting).toEqual({ type: 'NAVIGATEUR_REDRAW', playerId: 'n1' });
     expect(s.phase).toBe('DECOUVERTE');
@@ -57,7 +57,7 @@ describe('Navigateur — re-tirage payant de la Carte Ile (effet differe)', () =
   });
 
   it('cas 1b : enumerate propose redraw=false et redraw=true', () => {
-    const s = advance(gs([P('n1', 'navigateur', 5), noble()], 3, 2));
+    const s = advance(gs([P('n1', 'navigateur', 5), noble()], 1304, 2));
     const acts = enumerateLegalActions(s, 'n1');
     expect(acts).toEqual([
       { type: 'NAVIGATEUR_DECISION', playerId: 'n1', redraw: false },
@@ -68,8 +68,8 @@ describe('Navigateur — re-tirage payant de la Carte Ile (effet differe)', () =
   it('cas 2 : redraw=true -> -1 or, currentIsland remplace (ISLAND_REDRAWN), puis effet applique', () => {
     const nav = P('n1', 'navigateur', 5);
     const flib = P('f1', 'flibustier', 4); // actif Jour : advance s arrete en NAVIGATION
-    const s = advance(gs([nav, flib, noble()], 3, 2));
-    const [, second] = expectedCandidates(3, 2, 2); // remplacant = kraken_affame
+    const s = advance(gs([nav, flib, noble()], 1304, 2));
+    const [, second] = expectedCandidates(1304, 2, 2); // remplacant = kraken_affame
 
     const { state, events } = applyAction(s, { type: 'NAVIGATEUR_DECISION', playerId: 'n1', redraw: true });
     expect(state.players.find((p) => p.id === 'n1')!.gold).toBe(4); // -1
@@ -84,7 +84,7 @@ describe('Navigateur — re-tirage payant de la Carte Ile (effet differe)', () =
   it('cas 3 : redraw=false -> ile courante appliquee telle quelle', () => {
     const nav = P('n1', 'navigateur', 5);
     const flib = P('f1', 'flibustier', 4);
-    const s = advance(gs([nav, flib, noble()], 3, 2));
+    const s = advance(gs([nav, flib, noble()], 1304, 2));
 
     const { state } = applyAction(s, { type: 'NAVIGATEUR_DECISION', playerId: 'n1', redraw: false });
     expect(state.players.find((p) => p.id === 'n1')!.gold).toBe(5); // pas de cout
@@ -96,7 +96,7 @@ describe('Navigateur — re-tirage payant de la Carte Ile (effet differe)', () =
   it('cas 4 : Navigateur a <=1 or -> pas de requete (ne peut payer), effet primaire applique', () => {
     const nav = P('n1', 'navigateur', 1);
     const flib = P('f1', 'flibustier', 4);
-    const s = advance(gs([nav, flib, noble()], 3, 2));
+    const s = advance(gs([nav, flib, noble()], 1304, 2));
 
     expect(s.awaiting?.type).not.toBe('NAVIGATEUR_REDRAW');
     expect(s.phase).toBe('NAVIGATION');
@@ -107,7 +107,7 @@ describe('Navigateur — re-tirage payant de la Carte Ile (effet differe)', () =
 
   it('cas 5 : sans Navigateur -> identique a l actuel (ile + effet, pas de requete)', () => {
     const flib = P('f1', 'flibustier', 4);
-    const s = advance(gs([flib, noble()], 3, 2));
+    const s = advance(gs([flib, noble()], 1304, 2));
     expect(s.awaiting?.type).not.toBe('NAVIGATEUR_REDRAW');
     expect(s.currentIsland).toBe('mauvais_oeil');
     expect(s.islandMods?.extraLossPerLoss).toBe(1);
@@ -119,7 +119,7 @@ describe('Navigateur — re-tirage payant de la Carte Ile (effet differe)', () =
     // requete a <=1 or, mais l application doit refuser un redraw illegal).
     const nav = P('n1', 'navigateur', 1);
     const forced: GameState = {
-      ...gs([nav, noble()], 3, 2),
+      ...gs([nav, noble()], 1304, 2),
       currentIsland: 'mauvais_oeil',
       _islandStage: 'NAV',
       _islandCandidates: ['mauvais_oeil'],

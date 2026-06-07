@@ -13,37 +13,41 @@ export interface FactionCounts {
   ECUME: number;
 }
 
-/** Repartition officielle des Cartes Faction (livret p.4), hors MJ. Gouverneur inclus dans NOBLE. */
+/**
+ * Répartition officielle des Cartes Faction (livret « Hoy, hoy, hoy ! », 7 à 20 joueurs, hors MJ).
+ *
+ * Le livret compte les Nobles *hors Gouverneur* ; ici `NOBLE` inclut le Gouverneur
+ * (la somme PIRATE+NOBLE+ECUME = nombre de joueurs). `setup.ts` retire ensuite un
+ * Noble du sac pour l'attribuer d'office au Gouverneur (qui ne reçoit pas de carte).
+ *
+ * Table officielle (Nobles hors Gouverneur → ici +1) :
+ *   7→3/1/2  8→3/1/3  9→4/2/2  10→4/2/3  11→4/2/4  12→5/3/3  13→5/3/4
+ *   14→5/3/5 15→6/4/4 16→6/4/5 17→6/4/6 18→7/4/6 19→7/5/6 20→7/5/7
+ */
 export const FACTION_DISTRIBUTION: Record<number, FactionCounts> = {
-  7: { PIRATE: 3, NOBLE: 3, ECUME: 1 },
-  8: { PIRATE: 3, NOBLE: 3, ECUME: 2 },
-  9: { PIRATE: 3, NOBLE: 4, ECUME: 2 },
-  10: { PIRATE: 3, NOBLE: 4, ECUME: 3 },
-  11: { PIRATE: 4, NOBLE: 4, ECUME: 3 },
-  12: { PIRATE: 4, NOBLE: 5, ECUME: 3 },
-  13: { PIRATE: 4, NOBLE: 5, ECUME: 4 },
-  14: { PIRATE: 5, NOBLE: 5, ECUME: 4 },
-  15: { PIRATE: 5, NOBLE: 6, ECUME: 4 },
-  16: { PIRATE: 5, NOBLE: 6, ECUME: 5 },
-  17: { PIRATE: 6, NOBLE: 6, ECUME: 5 },
-  18: { PIRATE: 6, NOBLE: 7, ECUME: 5 },
-  19: { PIRATE: 6, NOBLE: 7, ECUME: 6 },
-  20: { PIRATE: 7, NOBLE: 7, ECUME: 6 },
-  21: { PIRATE: 7, NOBLE: 8, ECUME: 6 },
-  22: { PIRATE: 7, NOBLE: 8, ECUME: 7 },
-  23: { PIRATE: 8, NOBLE: 8, ECUME: 7 },
-  24: { PIRATE: 8, NOBLE: 9, ECUME: 7 },
-  25: { PIRATE: 8, NOBLE: 9, ECUME: 8 },
-  26: { PIRATE: 9, NOBLE: 9, ECUME: 8 },
+  7: { PIRATE: 3, NOBLE: 2, ECUME: 2 },
+  8: { PIRATE: 3, NOBLE: 2, ECUME: 3 },
+  9: { PIRATE: 4, NOBLE: 3, ECUME: 2 },
+  10: { PIRATE: 4, NOBLE: 3, ECUME: 3 },
+  11: { PIRATE: 4, NOBLE: 3, ECUME: 4 },
+  12: { PIRATE: 5, NOBLE: 4, ECUME: 3 },
+  13: { PIRATE: 5, NOBLE: 4, ECUME: 4 },
+  14: { PIRATE: 5, NOBLE: 4, ECUME: 5 },
+  15: { PIRATE: 6, NOBLE: 5, ECUME: 4 },
+  16: { PIRATE: 6, NOBLE: 5, ECUME: 5 },
+  17: { PIRATE: 6, NOBLE: 5, ECUME: 6 },
+  18: { PIRATE: 7, NOBLE: 5, ECUME: 6 },
+  19: { PIRATE: 7, NOBLE: 6, ECUME: 6 },
+  20: { PIRATE: 7, NOBLE: 6, ECUME: 7 },
 };
 
 export const MIN_PLAYERS = 7;
-export const MAX_PLAYERS = 26;
+export const MAX_PLAYERS = 20;
 
 export function factionCountsFor(playerCount: number): FactionCounts {
   const counts = FACTION_DISTRIBUTION[playerCount];
   if (!counts) {
-    throw new Error(`Effectif non supporte: ${playerCount} (attendu ${MIN_PLAYERS}-${MAX_PLAYERS})`);
+    throw new Error(`Effectif non supporté: ${playerCount} (attendu ${MIN_PLAYERS}-${MAX_PLAYERS})`);
   }
   return counts;
 }

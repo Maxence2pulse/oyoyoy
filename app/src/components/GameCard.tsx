@@ -1,13 +1,14 @@
-// GameCard.tsx — Carte illustrée réutilisable (recto / verso) avec animations.
+// GameCard.tsx — Carte illustrée réutilisable, cadre serti laiton.
 //
 // - Entrée : fondu + léger zoom au montage.
-// - Flip : quand `source` change (ex. révélation null→perso, mort), rotation Y
-//   0→180° avec bascule du recto/verso à mi-course.
-// Tout est en `Animated` natif, nettoyé au démontage, défensif (jamais de crash).
+// - Changement de source (ex. échange du Singe) : cross-fade géré par expo-image
+//   (prop `transition`). On a RETIRÉ l'ancien flip rotateY + backfaceVisibility,
+//   qui pouvait laisser la carte « de profil » / face cachée → carte invisible.
 
 import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { CARD_BACK } from '../assets/cards';
 import { CARD_RATIO, COLORS, RADIUS } from '../theme';
 
@@ -23,14 +24,6 @@ interface GameCardProps {
   style?: object;
 }
 
-/**
- * Compare deux sources d'image. Les `require` renvoient des numbers ; les objets
- * `{ uri }` sont comparés par référence. Sert à détecter une révélation.
- */
-function sameSource(a: ImageSourcePropType, b: ImageSourcePropType): boolean {
-  return a === b;
-}
-
 export function GameCard({
   source,
   width,
@@ -40,86 +33,36 @@ export function GameCard({
 }: GameCardProps): React.JSX.Element {
   const height = width / CARD_RATIO;
 
-  // Entrée (montage).
+  // Entrée (montage) : fondu + léger zoom, en driver natif.
   const enter = useRef(new Animated.Value(0)).current;
-  // Flip (0 → 1 sur un changement de source).
-  const flip = useRef(new Animated.Value(0)).current;
-
-  // Source réellement affichée au recto : on ne la met à jour qu'à mi-flip.
-  const [shownSource, setShownSource] = React.useState<ImageSourcePropType>(source);
-  const prevSource = useRef<ImageSourcePropType>(source);
-
-  // Animation d'entrée une seule fois.
   useEffect(() => {
-    const anim = Animated.timing(enter, {
-      toValue: 1,
-      duration: 320,
-      useNativeDriver: true,
-    });
+    const anim = Animated.timing(enter, { toValue: 1, duration: 320, useNativeDriver: true });
     anim.start();
     return () => anim.stop();
   }, [enter]);
 
-  // Flip quand la source change.
-  useEffect(() => {
-    if (sameSource(prevSource.current, source)) return;
-    prevSource.current = source;
-
-    flip.setValue(0);
-    let mid = false;
-    const id = flip.addListener(({ value }) => {
-      // À mi-parcours, on échange l'illustration (le dos masque la transition).
-      if (!mid && value >= 0.5) {
-        mid = true;
-        setShownSource(source);
-      }
-    });
-    const anim = Animated.timing(flip, {
-      toValue: 1,
-      duration: 480,
-      useNativeDriver: true,
-    });
-    anim.start();
-    return () => {
-      flip.removeListener(id);
-      anim.stop();
-    };
-  }, [source, flip]);
-
-  const rotateY = flip.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '180deg'],
-  });
-  // On contre-tourne le contenu pour qu'il ne soit jamais affiché en miroir.
-  const counterRotate = flip.interpolate({
-    inputRange: [0, 0.5, 0.5, 1],
-    outputRange: ['0deg', '0deg', '180deg', '180deg'],
-  });
-
   const enterScale = enter.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] });
 
   return (
-    <Animated.View
-      style={[
-        { width, height, opacity: enter, transform: [{ scale: enterScale }, { rotateY }] },
-        style,
-      ]}
-    >
-      <Animated.View
-        style={[
-          styles.frame,
-          { width, height, transform: [{ rotateY: counterRotate }] },
-          highlighted && styles.frameHighlighted,
-        ]}
-      >
+    <Animated.View style={[{ width, height, opacity: enter, transform: [{ scale: enterScale }] }, style]}>
+      <View style={[styles.frame, { width, height }, highlighted && styles.frameHighlighted]}>
         <Image
-          source={shownSource ?? CARD_BACK}
+          source={source ?? CARD_BACK}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
-          transition={150}
+          transition={220}
         />
+        {/* Reflet de gloss en haut (verre / vernis) — sur ~34% de la hauteur. */}
+        <LinearGradient
+          colors={['rgba(255,250,235,0.16)', 'transparent']}
+          locations={[0, 0.34]}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+        {/* Filet doré intérieur (double bordure ornée). */}
+        <View style={[styles.innerLine, highlighted && styles.innerLineHi]} pointerEvents="none" />
         {faded && <View style={styles.deathTint} pointerEvents="none" />}
-      </Animated.View>
+      </View>
     </Animated.View>
   );
 }
@@ -129,20 +72,30 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.card,
     overflow: 'hidden',
     borderWidth: 2,
-    borderColor: COLORS.borderGold,
+    borderColor: COLORS.goldDim,
     backgroundColor: COLORS.panelDark,
-    backfaceVisibility: 'hidden',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.5,
-    shadowRadius: 8,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.55,
+    shadowRadius: 14,
+    elevation: 12,
   },
   frameHighlighted: {
     borderColor: COLORS.goldBright,
   },
+  // Filet doré intérieur : seconde ligne fine pour un cadre « gravé » (inset 3).
+  innerLine: {
+    ...StyleSheet.absoluteFillObject,
+    margin: 3,
+    borderRadius: RADIUS.card - 4,
+    borderWidth: 1,
+    borderColor: 'rgba(231,205,134,0.35)',
+  },
+  innerLineHi: {
+    borderColor: 'rgba(231,205,134,0.8)',
+  },
   deathTint: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(10,12,20,0.62)',
+    backgroundColor: 'rgba(8,8,14,0.55)',
   },
 });

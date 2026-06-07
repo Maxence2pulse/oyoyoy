@@ -30,6 +30,8 @@ function view(overrides: Partial<PlayerView> = {}): PlayerView {
     phase: 'NAVIGATION',
     round: 2,
     currentIsland: 'caverne_doree',
+    captainId: null,
+    activeId: null,
     myFaction: 'PIRATE',
     myCharacter: 'flibustier',
     myInheritedCharacters: [],
@@ -57,7 +59,7 @@ describe('tables de noms', () => {
     expect(factionName('ECUME')).toBe('Écume Sanglante');
   });
   it('islandName retourne le nom FR du contenu', () => {
-    expect(islandName('caverne_doree')).toBe('Caverne doree');
+    expect(islandName('caverne_doree')).toBe('Caverne dorée');
   });
 });
 
@@ -74,8 +76,8 @@ describe('nameOf', () => {
 const ALL_ACTIONS: { action: Action; targetNames?: string[] }[] = [
   { action: { type: 'ABILITY_SKIP', playerId: 'p1', character: 'flibustier' } },
   { action: { type: 'CHARMEUR_SLEEP', playerId: 'p1', character: 'charmeur', targetId: 'p2' }, targetNames: ['Bob'] },
-  { action: { type: 'GOUVERNEUR_ACTION', playerId: 'p1', character: 'gouverneur', mode: 'DRAIN', targetId: 'p2' }, targetNames: ['Bob'] },
-  { action: { type: 'GOUVERNEUR_ACTION', playerId: 'p1', character: 'gouverneur', mode: 'GAIN' } },
+  { action: { type: 'GOUVERNEUR_ACTION', playerId: 'p1', character: 'gouverneur', card: 'SOUSTRAIRE', targetId: 'p2' }, targetNames: ['Bob'] },
+  { action: { type: 'GOUVERNEUR_ACTION', playerId: 'p1', character: 'gouverneur', card: 'OFFRIR', targetId: 'p1' } },
   { action: { type: 'FLIBUSTIER_SHOOT', playerId: 'p1', character: 'flibustier', targetId: 'p2' }, targetNames: ['Bob'] },
   { action: { type: 'MEDECIN_HEAL', playerId: 'p1', character: 'medecin', targetId: 'p3' }, targetNames: ['Carol'] },
   { action: { type: 'CANONNIERE_FIRE', playerId: 'p1', character: 'canonniere', targetIds: ['p2', 'p3'] }, targetNames: ['Bob', 'Carol'] },
@@ -91,20 +93,19 @@ const ALL_ACTIONS: { action: Action; targetNames?: string[] }[] = [
   { action: { type: 'VOTE_TARGET', playerId: 'p1', targetId: 'p2' }, targetNames: ['Bob'] },
   { action: { type: 'GOUVERNEUR_TIEBREAK', playerId: 'p1', targetId: 'p3' }, targetNames: ['Carol'] },
   { action: { type: 'PASSIVE_SKIP', playerId: 'p1' } },
-  { action: { type: 'PIRATE_VENGEUR_STRIKE', playerId: 'p1', targetId: 'p2' }, targetNames: ['Bob'] },
-  { action: { type: 'ANGE_GARDIEN_REVIVE', playerId: 'p1', deadId: 'p2' }, targetNames: ['Bob'] },
-  { action: { type: 'CAPITAINE_TAKE', playerId: 'p1', killerId: 'p3' }, targetNames: ['Carol'] },
+  { action: { type: 'VENGEUR_STRIKE', playerId: 'p1', targetId: 'p2' }, targetNames: ['Bob'] },
+  { action: { type: 'ANGE_ABYSSES_REVIVE', playerId: 'p1', deadId: 'p2' }, targetNames: ['Bob'] },
+  { action: { type: 'CROQUE_MORT_STRIKE', playerId: 'p1', targetId: 'p2' }, targetNames: ['Bob'] },
   { action: { type: 'MAITRE_POUDRE_SPEND', playerId: 'p1', victimId: 'p2', amount: 2 }, targetNames: ['Bob'] },
+  { action: { type: 'ASSASSIN_BRUMES_STRIKE', playerId: 'p1', victimId: 'p2' }, targetNames: ['Bob'] },
   { action: { type: 'GARDIEN_ANCRE_ABSORB', playerId: 'p1', victimId: 'p3' }, targetNames: ['Carol'] },
   { action: { type: 'BANQUIER_GAIN', playerId: 'p1' } },
   { action: { type: 'HERITAGE_BEQUEST', playerId: 'p1', character: 'flibustier', receiverId: 'p2' }, targetNames: ['Bob'] },
   { action: { type: 'HERITAGE_SKIP', playerId: 'p1', character: 'flibustier' } },
   { action: { type: 'MOINE_GIVE_ACTION', playerId: 'p1', targetId: 'p2', amount: 2 }, targetNames: ['Bob'] },
   { action: { type: 'MOINE_SKIP', playerId: 'p1' } },
-  { action: { type: 'MARCHAND_PROPOSE', playerId: 'p1', targetId: 'p3', amount: 1 }, targetNames: ['Carol'] },
-  { action: { type: 'MARCHAND_SKIP', playerId: 'p1' } },
-  { action: { type: 'MARCHAND_ANSWER', playerId: 'p1', accept: true } },
-  { action: { type: 'MARCHAND_ANSWER', playerId: 'p1', accept: false } },
+  { action: { type: 'MARIONNETTISTE_SWAP', playerId: 'p1', aId: 'p2', bId: 'p3', stealFromId: 'p2' }, targetNames: ['Bob', 'Carol'] },
+  { action: { type: 'MARIONNETTISTE_SKIP', playerId: 'p1' } },
   { action: { type: 'DEMOISELLE_STEAL_ACTION', playerId: 'p1', fromId: 'p2' }, targetNames: ['Bob'] },
   { action: { type: 'DEMOISELLE_DECLINE', playerId: 'p1' } },
   { action: { type: 'CARTOGRAPHE_PICK', playerId: 'p1', islandId: 'volcan' } },

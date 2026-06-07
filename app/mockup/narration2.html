@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Oye — narration plein écran</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --brass:#c8a24c; --brass-bright:#e7cd86; --brass-deep:#8a6f30;
+    --cream:#efe6d2; --muted:#90a3b0; --faint:#5c6e7b;
+    --gain:#f4d36b; --loss:#e0746a; --noble:#6f9bc4;
+    --sans:'Inter',-apple-system,system-ui,sans-serif; --serif:'Cinzel',Georgia,serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--sans);background:#060d14;color:var(--cream);padding:30px;
+    display:flex;flex-wrap:wrap;gap:34px;justify-content:center}
+  .frame{display:flex;flex-direction:column;gap:10px;align-items:center}
+  .frame>.cap{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--brass);font-weight:700;opacity:.85}
+  .phone{position:relative;width:380px;height:760px;overflow:hidden;border-radius:30px;border:1px solid rgba(255,255,255,.06);
+    background:radial-gradient(140% 80% at 50% 8%, #142c38 0%, #0b1722 45%, #060e15 100%);}
+  /* plateau estompé en fond (suggéré) */
+  .boardhint{position:absolute;inset:0;opacity:.16;filter:blur(3px);display:flex;gap:10px;padding:46px 14px;align-items:flex-start;justify-content:center}
+  .boardhint .c{width:96px;height:134px;border-radius:11px;overflow:hidden;border:1px solid var(--brass-deep)}
+  .boardhint img{width:100%;height:100%;object-fit:cover}
+  .dim{position:absolute;inset:0;background:rgba(5,9,14,.62)}
+
+  .scene{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:30px}
+  .stage{position:relative;display:flex;align-items:center;justify-content:center;gap:18px}
+  /* halo derrière la scène */
+  .burst{position:absolute;width:340px;height:340px;border-radius:50%;
+    background:radial-gradient(circle, rgba(244,211,107,.28), transparent 62%);filter:blur(2px)}
+  .burst.loss{background:radial-gradient(circle, rgba(224,116,106,.30), transparent 62%)}
+  .burst.swap{background:radial-gradient(circle, rgba(231,205,134,.22), transparent 62%)}
+
+  .hero{position:relative;width:150px;aspect-ratio:.715;border-radius:15px;overflow:hidden;border:2px solid var(--brass);
+    background:#0a131c;box-shadow:0 0 0 1px rgba(231,205,134,.3), 0 0 30px rgba(231,205,134,.35), 0 18px 34px rgba(0,0,0,.6)}
+  .hero img{width:100%;height:100%;object-fit:cover}
+  .hero .keyline{position:absolute;inset:4px;border:1px solid rgba(231,205,134,.45);border-radius:10px}
+  .hero.dead img{filter:grayscale(.85) brightness(.45)}
+  .hero.dead{border-color:#a23b32;box-shadow:0 0 30px rgba(177,74,64,.4),0 18px 34px rgba(0,0,0,.6)}
+  .hero.small{width:120px}
+
+  /* badge d'effet, gros et lisible */
+  .fx{position:absolute;top:-22px;right:-26px;display:flex;align-items:center;gap:6px;
+    padding:8px 16px;border-radius:999px;background:rgba(10,18,26,.92);border:2px solid var(--gain);
+    box-shadow:0 8px 22px rgba(0,0,0,.5)}
+  .fx .n{font-family:var(--serif);font-weight:900;font-size:40px;line-height:1;color:var(--gain)}
+  .fx img{width:34px;height:34px}
+  .fx.loss{border-color:var(--loss)} .fx.loss .n{color:var(--loss)}
+
+  .deathmark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  .deathmark svg{width:74px;height:74px;filter:drop-shadow(0 4px 12px rgba(0,0,0,.7))}
+  .swaparrows{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--brass-bright)}
+  .swaparrows svg{width:40px;height:40px}
+
+  .label{margin-top:34px;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--brass);opacity:.85}
+  .title{font-family:var(--serif);font-weight:900;font-size:25px;letter-spacing:.5px;color:var(--cream);text-align:center;margin-top:8px;line-height:1.25;max-width:300px;text-shadow:0 3px 14px rgba(0,0,0,.5)}
+  .title .hi{color:var(--gain)} .title .hil{color:var(--loss)}
+  .hint{position:absolute;bottom:40px;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:12px}
+  .dots{display:flex;gap:7px}
+  .dots i{width:7px;height:7px;border-radius:50%;background:rgba(231,205,134,.3)}
+  .dots i.on{background:var(--brass-bright);box-shadow:0 0 8px var(--brass-bright)}
+  .tap{font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:var(--muted)}
+</style>
+</head>
+<body>
+
+  <!-- GAIN D'OR -->
+  <div class="frame">
+    <div class="cap">Gain d'or</div>
+    <div class="phone">
+      <div class="boardhint">
+        <div class="c"><img src="../assets/cards/personnages/gouverneur.webp"></div>
+        <div class="c"><img src="../assets/cards/personnages/charmeur.webp"></div>
+        <div class="c"><img src="../assets/cards/personnages/sirene.webp"></div>
+      </div>
+      <div class="dim"></div>
+      <div class="scene">
+        <div class="stage">
+          <div class="burst"></div>
+          <div class="hero">
+            <img src="../assets/cards/personnages/charmeur.webp"><div class="keyline"></div>
+            <div class="fx"><span class="n">+3</span><img src="../assets/cards/ui/coin.webp"></div>
+          </div>
+        </div>
+        <div class="label">Le Médecin de Bord</div>
+        <div class="title">soigne <span class="hi">Bot 2</span><br>+3 pièces d'or</div>
+      </div>
+      <div class="hint"><div class="dots"><i class="on"></i><i></i><i></i></div><div class="tap">Toucher pour continuer</div></div>
+    </div>
+  </div>
+
+  <!-- ÉLIMINATION -->
+  <div class="frame">
+    <div class="cap">Élimination</div>
+    <div class="phone">
+      <div class="boardhint">
+        <div class="c"><img src="../assets/cards/personnages/gouverneur.webp"></div>
+        <div class="c"><img src="../assets/cards/personnages/voleuse.webp"></div>
+        <div class="c"><img src="../assets/cards/personnages/sirene.webp"></div>
+      </div>
+      <div class="dim"></div>
+      <div class="scene">
+        <div class="stage">
+          <div class="burst loss"></div>
+          <div class="hero dead">
+            <img src="../assets/cards/personnages/voleuse.webp"><div class="keyline"></div>
+            <div class="deathmark"><svg viewBox="0 0 24 24" fill="#e0746a"><path d="M12 2C7.6 2 4 5.6 4 10c0 2.7 1.3 5 3.4 6.4V19a1 1 0 0 0 1 1H9v-2h2v2h2v-2h2v2h.6a1 1 0 0 0 1-1v-2.6C18.7 15 20 12.7 20 10c0-4.4-3.6-8-8-8zM9 12a1.6 1.6 0 1 1 0-3.2A1.6 1.6 0 0 1 9 12zm6 0a1.6 1.6 0 1 1 0-3.2A1.6 1.6 0 0 1 15 12z"/></svg></div>
+          </div>
+        </div>
+        <div class="label">La Planche</div>
+        <div class="title"><span class="hil">Bot 3</span> est jeté<br>par-dessus bord</div>
+      </div>
+      <div class="hint"><div class="dots"><i></i><i class="on"></i><i></i></div><div class="tap">Toucher pour continuer</div></div>
+    </div>
+  </div>
+
+  <!-- ÉCHANGE -->
+  <div class="frame">
+    <div class="cap">Échange</div>
+    <div class="phone">
+      <div class="boardhint">
+        <div class="c"><img src="../assets/cards/personnages/gouverneur.webp"></div>
+        <div class="c"><img src="../assets/cards/personnages/charmeur.webp"></div>
+        <div class="c"><img src="../assets/cards/personnages/sirene.webp"></div>
+      </div>
+      <div class="dim"></div>
+      <div class="scene">
+        <div class="stage">
+          <div class="burst swap"></div>
+          <div class="hero small"><img src="../assets/cards/personnages/gouverneur.webp"><div class="keyline"></div></div>
+          <div class="swaparrows">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h16M16 5l4 4-4 4"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 15H4M8 19l-4-4 4-4"/></svg>
+          </div>
+          <div class="hero small"><img src="../assets/cards/personnages/sirene.webp"><div class="keyline"></div></div>
+        </div>
+        <div class="label">Le Singe</div>
+        <div class="title"><span class="hi">Bot 1</span> et <span class="hi">Bot 4</span><br>échangent leurs personnages</div>
+      </div>
+      <div class="hint"><div class="dots"><i></i><i></i><i class="on"></i></div><div class="tap">Toucher pour continuer</div></div>
+    </div>
+  </div>
+
+</body>
+</html>

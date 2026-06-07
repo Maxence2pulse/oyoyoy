@@ -65,10 +65,10 @@ const styles = StyleSheet.create({
   },
   gold: {
     color: COLORS.goldBright,
-    fontFamily: FONTS.title,
+    fontFamily: FONTS.bodyBold,
   },
   max: {
-    color: COLORS.goldDim,
+    color: COLORS.faint,
     fontFamily: FONTS.body,
   },
 });

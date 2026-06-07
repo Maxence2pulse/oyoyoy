@@ -39,6 +39,10 @@ export const ISLAND_SALT = 1000;
 export const TIEBREAK_SALT = 7777;
 /** Sel pour deriver la graine du de du Cuistot (decorrele des autres tirages). */
 export const CUISTOT_SALT = 3137;
+/** Sel pour deriver la graine du de de l'Ange des Abysses (resurrection). */
+export const ANGE_SALT = 5051;
+/** Sel pour deriver la graine du jeton Potion du Medecin (Remede/Poison). */
+export const MEDECIN_SALT = 6173;
 
 /** Derive une graine deterministe par tour a partir de la graine de base et d'un sel. */
 export function roundSeed(baseSeed: number, round: number, salt: number): number {

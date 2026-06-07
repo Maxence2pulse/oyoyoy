@@ -135,9 +135,9 @@ describe('Heritage Maudit', () => {
     expect(state.pendingInterrupts?.some((o) => o.kind === 'HERITAGE')).toBe(false);
   });
 
-  it('(6) un perso NON offensif qui meurt ne presente aucune offre HERITAGE', () => {
+  it('(6) un perso NON Spectre qui meurt ne presente aucune offre HERITAGE', () => {
     const s = baseState();
-    killByGold(s, 'p2'); // medecin (non offensif)
+    killByGold(s, 'p2'); // medecin (non Spectre)
     const drained = advance(s);
     // Aucune offre HERITAGE en file ni en awaiting.
     expect(drained.pendingInterrupts?.some((o) => o.kind === 'HERITAGE')).toBe(false);
@@ -150,14 +150,14 @@ describe('Heritage Maudit', () => {
     const s = baseState();
     // p3 devient Ange Gardien solvable pour ressusciter le Flibustier mort.
     const ange = s.players.find((p) => p.id === 'p3')!;
-    ange.character = 'ange_gardien';
+    ange.character = 'ange_abysses';
     ange.gold = 6;
     killByGold(s, 'p0');
-    // Apres onDeath : file = [ANGE_GARDIEN(p3), HERITAGE(p0)] (Heritage empile APRES l'Ange).
+    // Apres onDeath : file = [ANGE_ABYSSES(p3), HERITAGE(p0)] (Heritage empile APRES l'Ange).
     const drained = advance(s);
-    expect(drained.awaiting).toMatchObject({ type: 'PASSIVE', playerId: 'p3', offer: { kind: 'ANGE_GARDIEN' } });
+    expect(drained.awaiting).toMatchObject({ type: 'PASSIVE', playerId: 'p3', offer: { kind: 'ANGE_ABYSSES' } });
     // L'Ange ressuscite p0 -> le mort redevient vivant -> l'offre HERITAGE est invalidee.
-    const { state } = applyAction(drained, { type: 'ANGE_GARDIEN_REVIVE', playerId: 'p3', deadId: 'p0' });
+    const { state } = applyAction(drained, { type: 'ANGE_ABYSSES_REVIVE', playerId: 'p3', deadId: 'p0' });
     const revived = state.players.find((p) => p.id === 'p0')!;
     expect(revived.alive).toBe(true);
     // L'offre HERITAGE a ete drainee/jetee (offerValid false : le mort revit).

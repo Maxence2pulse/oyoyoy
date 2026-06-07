@@ -1,16 +1,16 @@
 // src/net/useGame.ts
 //
-// Hook React qui encapsule la connexion Colyseus et le store client.
+// Hook React : connexion Colyseus + store client, avec système de CODES de partie.
 //
-// Cycle de vie :
-//   - Montage : `new Client(serverUrl)` puis `joinOrCreate('oye', { name })`.
-//   - Messages : `view` / `joined` / `error` → dispatch vers `applyServerMessage`.
-//   - Démontage : quitte la salle proprement (`room.leave()`).
+//   createRoom(name)        → client.create('oye', { code, name })  (génère un code)
+//   joinRoom(code, name)    → client.join('oye', { code, name })    (rejoint ce code)
+//   startGame(fillTo?)      → room.send('start', { fillTo })         (hôte)
+//   leaveRoom()             → quitte la salle et réinitialise.
 //
-// Retourne `{ state, send, connected }`.
+// Messages serveur : 'lobby' (salle d'attente) · 'view' (partie) · 'joined' · 'error'.
 
 import { Client, type Room } from 'colyseus.js';
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useReducer, useRef, useState } from 'react';
 import {
   applyServerMessage,
   initialClientState,
@@ -18,125 +18,134 @@ import {
   type ClientMessage,
 } from '@oye/client-core';
 
-// ---------------------------------------------------------------------------
-// Réducteur
-// ---------------------------------------------------------------------------
-
-/** Wraps applyServerMessage pour useReducer (même signature). */
 function reducer(state: ClientState, msg: Parameters<typeof applyServerMessage>[1]): ClientState {
   return applyServerMessage(state, msg);
 }
 
-// ---------------------------------------------------------------------------
-// Hook
-// ---------------------------------------------------------------------------
-
-export interface UseGameResult {
-  /** Dernier état client (statut, vue, id, erreur). */
-  state: ClientState;
-  /** Envoie un message au serveur Colyseus. */
-  send: (msg: ClientMessage) => void;
-  /** Vrai dès que la salle Colyseus est jointe avec succès. */
-  connected: boolean;
+/** Génère un code de partie court et lisible (4 lettres, sans I/O ambigus). */
+function genCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 4; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return code;
 }
 
-/**
- * Se connecte au serveur Colyseus et gère l'état de la partie.
- *
- * @param serverUrl  URL WebSocket du serveur, ex. `'ws://192.168.1.42:2567'`.
- * @param name       Pseudo du joueur affiché dans la partie.
- */
-export function useGame(serverUrl: string, name: string): UseGameResult {
-  const [state, dispatch] = useReducer(reducer, initialClientState);
-  const [connected, setConnected] = useState(false);
+/** Joueurs connectés dans la salle d'attente. */
+export interface LobbyInfo {
+  code: string;
+  hostId: string;
+  players: { id: string; name: string; avatar?: string }[];
+}
 
-  // Référence stable vers la salle pour pouvoir l'utiliser dans `send`
-  // sans re-créer la closure à chaque render.
+export interface UseGameResult {
+  state: ClientState;
+  /** Salle d'attente courante (null hors lobby). */
+  lobby: LobbyInfo | null;
+  /** Avatars (selfies) keyés par id de joueur, conservés entre lobby et partie. */
+  avatars: Record<string, string>;
+  /** Id de session du joueur local (après 'joined'). */
+  myId: string | null;
+  /** Vrai si le joueur local est l'hôte. */
+  isHost: boolean;
+  /** Vrai pendant une tentative de connexion. */
+  connecting: boolean;
+  createRoom: (name: string, avatar?: string) => void;
+  joinRoom: (code: string, name: string, avatar?: string) => void;
+  startGame: (fillTo?: number) => void;
+  leaveRoom: () => void;
+  send: (msg: ClientMessage) => void;
+}
+
+export function useGame(serverUrl: string): UseGameResult {
+  const [state, dispatch] = useReducer(reducer, initialClientState);
+  const [lobby, setLobby] = useState<LobbyInfo | null>(null);
+  const [avatars, setAvatars] = useState<Record<string, string>>({});
+  const [myId, setMyId] = useState<string | null>(null);
+  const [isHost, setIsHost] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+
+  const clientRef = useRef<Client | null>(null);
   const roomRef = useRef<Room | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    // Connexion au serveur et join de la salle 'oye'.
-    const client = new Client(serverUrl);
-
-    async function connect(): Promise<void> {
-      try {
-        const room = await client.joinOrCreate<Record<string, unknown>>('oye', { name });
-
-        if (cancelled) {
-          // Composant démonté entre temps : quitter immédiatement.
-          room.leave();
-          return;
-        }
-
-        roomRef.current = room;
-        setConnected(true);
-
-        // Câblage des messages serveur → réducteur.
-        room.onMessage('view', (view) => {
-          dispatch({ type: 'view', view } as Parameters<typeof applyServerMessage>[1]);
-        });
-
-        room.onMessage('joined', (payload: { id: string }) => {
-          dispatch({ type: 'joined', id: payload.id });
-        });
-
-        room.onMessage('error', (payload: { message: string }) => {
-          dispatch({ type: 'error', message: payload.message });
-        });
-
-        // Gestion de la déconnexion inattendue.
-        room.onLeave(() => {
-          if (!cancelled) {
-            setConnected(false);
-            roomRef.current = null;
-            dispatch({ type: 'error', message: 'Déconnecté du serveur.' });
-          }
-        });
-      } catch (err) {
-        if (!cancelled) {
-          const message =
-            err instanceof Error ? err.message : 'Impossible de rejoindre la salle.';
-          dispatch({ type: 'error', message });
-        }
-      }
-    }
-
-    void connect();
-
-    // Nettoyage au démontage du composant.
-    return () => {
-      cancelled = true;
-      const room = roomRef.current;
-      if (room) {
-        roomRef.current = null;
-        setConnected(false);
-        room.leave();
-      }
-    };
-  // On ne veut pas reconnecter si serverUrl/name changent en cours de route —
-  // l'app doit être remontée pour changer de serveur ou de pseudo.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const wire = useCallback((room: Room): void => {
+    room.onMessage('view', (view) => {
+      dispatch({ type: 'view', view } as Parameters<typeof applyServerMessage>[1]);
+    });
+    room.onMessage('joined', (p: { id: string; isHost?: boolean }) => {
+      setMyId(p.id);
+      if (p.isHost !== undefined) setIsHost(p.isHost);
+      dispatch({ type: 'joined', id: p.id });
+    });
+    room.onMessage('lobby', (p: LobbyInfo) => {
+      setLobby(p);
+      // Avatars connus dès le lobby (mis à jour à chaque arrivée).
+      setAvatars((prev) => {
+        const next = { ...prev };
+        for (const pl of p.players) if (pl.avatar) next[pl.id] = pl.avatar;
+        return next;
+      });
+      // L'hôte peut changer (départ de l'hôte) : on recalcule.
+      setMyId((id) => { if (id) setIsHost(p.hostId === id); return id; });
+    });
+    room.onMessage('avatars', (p: Record<string, string>) => {
+      setAvatars((prev) => ({ ...prev, ...p }));
+    });
+    room.onMessage('error', (p: { message: string }) => {
+      dispatch({ type: 'error', message: p.message });
+    });
+    room.onLeave(() => {
+      roomRef.current = null;
+      setLobby(null);
+    });
   }, []);
 
-  /**
-   * Envoie un message au serveur.
-   *   - `{ type: 'action', action }` → `room.send('action', action)`
-   *   - `{ type: 'start', seed?, fillTo? }` → `room.send('start', { seed, fillTo })`
-   */
-  const send = (msg: ClientMessage): void => {
-    const room = roomRef.current;
-    if (!room) {
-      // Pas encore connecté ou déjà déconnecté — ignorer silencieusement.
-      return;
-    }
-    if (msg.type === 'action') {
-      room.send('action', msg.action);
-    } else if (msg.type === 'start') {
-      room.send('start', { seed: msg.seed, fillTo: msg.fillTo });
-    }
-  };
+  const connect = useCallback(
+    async (create: boolean, code: string, name: string, avatar?: string): Promise<void> => {
+      setConnecting(true);
+      dispatch({ type: 'error', message: '' }); // efface une éventuelle erreur précédente
+      try {
+        const client = clientRef.current ?? new Client(serverUrl);
+        clientRef.current = client;
+        const opts = { code, name, ...(avatar ? { avatar } : {}) };
+        const room = create
+          ? await client.create<Record<string, unknown>>('oye', opts)
+          : await client.join<Record<string, unknown>>('oye', opts);
+        roomRef.current = room;
+        wire(room);
+      } catch (err) {
+        const fallback = create ? 'Impossible de créer la partie.' : 'Code invalide ou partie introuvable.';
+        dispatch({ type: 'error', message: err instanceof Error ? err.message || fallback : fallback });
+      } finally {
+        setConnecting(false);
+      }
+    },
+    [serverUrl, wire],
+  );
 
-  return { state, send, connected };
+  const createRoom = useCallback((name: string, avatar?: string): void => { void connect(true, genCode(), name, avatar); }, [connect]);
+  const joinRoom = useCallback((code: string, name: string, avatar?: string): void => { void connect(false, code.trim().toUpperCase(), name, avatar); }, [connect]);
+
+  const startGame = useCallback((fillTo?: number): void => {
+    roomRef.current?.send('start', fillTo !== undefined ? { fillTo } : {});
+  }, []);
+
+  const leaveRoom = useCallback((): void => {
+    roomRef.current?.leave();
+    roomRef.current = null;
+    setLobby(null);
+    setAvatars({});
+    setMyId(null);
+    setIsHost(false);
+    dispatch({ type: 'reset' } as Parameters<typeof applyServerMessage>[1]);
+  }, []);
+
+  const send = useCallback((msg: ClientMessage): void => {
+    const room = roomRef.current;
+    if (!room) return;
+    if (msg.type === 'action') room.send('action', msg.action);
+    else if (msg.type === 'start') room.send('start', { seed: msg.seed, fillTo: msg.fillTo });
+    else if (msg.type === 'skipThink') room.send('skipThink', {});
+  }, []);
+
+  return { state, lobby, avatars, myId, isHost, connecting, createRoom, joinRoom, startGame, leaveRoom, send };
 }

@@ -43,8 +43,12 @@ function driveTowardNobleVictory(s: GameState, onStep?: (s: GameState) => void):
       // golden (perimetre Plan 1) ne pilote aucune capacite : on les passe systematiquement.
       s = applyAction(s, { type: 'ABILITY_SKIP', playerId: a.playerId, character: a.character }).state;
     } else if (a.type === 'VOTE_DECLARE') {
-      // On vote tant qu'un ennemi des Nobles existe encore.
-      s = applyAction(s, { type: 'VOTE_DECLARE', playerId: a.playerId, willVote: target !== undefined }).state;
+      // On vote tant qu'un ennemi des Nobles existe encore ET que le votant peut
+      // payer sans mourir (le moteur rejette un vote qui tomberait a 0 or).
+      const voter = s.players.find((p) => p.id === a.playerId)!;
+      const cost = s.vote?.cost ?? 1;
+      const willVote = target !== undefined && voter.gold > cost;
+      s = applyAction(s, { type: 'VOTE_DECLARE', playerId: a.playerId, willVote }).state;
     } else if (a.type === 'VOTE_TARGET') {
       const legal = enumerateLegalActions(s, a.playerId);
       const wanted = legal.find((x) => x.type === 'VOTE_TARGET' && x.targetId === target);

@@ -21,7 +21,9 @@ async function main(): Promise<void> {
     transport: new WebSocketTransport(),
   });
 
-  gameServer.define('oye', OyeRoom);
+  // filterBy(['code']) : les salles sont partitionnées par code de partie
+  // (create génère un code ; join('oye', {code}) rejoint la salle de ce code).
+  gameServer.define('oye', OyeRoom).filterBy(['code']);
 
   await gameServer.listen(PORT);
   console.log(`[OyeServer] En écoute sur le port ${PORT}`);

@@ -8,6 +8,7 @@ export function defaultIslandMods(): IslandMods {
     voteCostOverride: null, skipNavigation: false, skipPlanche: false, doublePlanche: false,
     abilityGoldCost: 0, scorbutThreshold: null, medecinCap: null, sacrificedId: null,
     retaliateOnLoss: false, sireneTwice: false, singeCanSwapGold: false,
+    cuistotDisabled: false, cuistotPoison: false, gouverneurAmiralDisabled: false, feminineVotesDouble: false,
   };
 }
 
@@ -20,7 +21,7 @@ export type GoldKind = 'GAIN' | 'LOSS' | 'NEUTRAL';
  * - NEUTRAL : transfert d'or (Voleuse, Moine, vote) — non modifie.
  * Delegue le clamp + la mort a applyGoldDelta.
  */
-export function changeGold(s: GameState, player: PlayerState, rawDelta: number, events: GameEvent[], kind: GoldKind): void {
+export function changeGold(s: GameState, player: PlayerState, rawDelta: number, events: GameEvent[], kind: GoldKind, byPlayerId?: string): void {
   const m = s.islandMods;
   let delta = rawDelta;
   if (m) {
@@ -31,7 +32,7 @@ export function changeGold(s: GameState, player: PlayerState, rawDelta: number, 
     }
   }
   const before = player.gold;
-  applyGoldDelta(s, player, delta, events);
+  applyGoldDelta(s, player, delta, events, byPlayerId);
   // Hook Banquier : un voisin a gagne de l'or (hors application d'effet d'Ile).
   if (kind === 'GAIN' && player.gold > before) {
     enqueueNeighborGainOffer(s, player.id);
@@ -43,14 +44,18 @@ export function changeGold(s: GameState, player: PlayerState, rawDelta: number, 
  * Pousse un GOLD_CHANGED si la valeur change reellement, et un PLAYER_DIED si l'or atteint 0.
  * No-op sur un joueur deja mort.
  */
-export function applyGoldDelta(s: GameState, player: PlayerState, delta: number, events: GameEvent[]): void {
+export function applyGoldDelta(s: GameState, player: PlayerState, delta: number, events: GameEvent[], byPlayerId?: string): void {
   if (!player.alive) return;
   const before = player.gold;
   const after = Math.max(0, Math.min(player.maxGold, before + delta));
   const realDelta = after - before;
   if (realDelta === 0) return;
   player.gold = after;
-  events.push({ type: 'GOLD_CHANGED', playerId: player.id, delta: realDelta, gold: after });
+  events.push(
+    byPlayerId === undefined
+      ? { type: 'GOLD_CHANGED', playerId: player.id, delta: realDelta, gold: after }
+      : { type: 'GOLD_CHANGED', playerId: player.id, delta: realDelta, gold: after, byPlayerId },
+  );
   if (after === 0) {
     player.alive = false;
     events.push({ type: 'PLAYER_DIED', playerId: player.id, cause: 'ZERO_GOLD' });

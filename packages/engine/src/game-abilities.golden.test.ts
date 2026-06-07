@@ -15,7 +15,7 @@ function abilityChoice(s: GameState, playerId: string): Action {
   const offensiveOnGov = legal.find(
     (a) =>
       (a.type === 'FLIBUSTIER_SHOOT' && a.targetId === gov) ||
-      (a.type === 'GOUVERNEUR_ACTION' && a.mode === 'DRAIN' && a.targetId === gov) ||
+      (a.type === 'GOUVERNEUR_ACTION' && a.card === 'SOUSTRAIRE' && a.targetId === gov) ||
       (a.type === 'CANONNIERE_FIRE' && gov !== undefined && a.targetIds.includes(gov)),
   );
   if (offensiveOnGov) return offensiveOnGov;

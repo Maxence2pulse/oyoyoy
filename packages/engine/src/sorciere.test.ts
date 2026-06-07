@@ -6,7 +6,7 @@ import { applyAction } from './actions.js';
 import { DAY_CALL_ORDER, NIGHT_CALL_ORDER } from '@oye/content';
 import type { GameState } from './types.js';
 
-function gameWith(character: string, seed = 1, n = 10): GameState {
+function gameWith(character: string, seed = 1, n = 12): GameState {
   let s = createGame({ seed, players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `J${i}` })) });
   s = advance(s);
   let guard = 0;
@@ -54,12 +54,15 @@ describe('Sorciere Vaudou', () => {
     const activeTarget = s.players.find((p) => p.alive && p.id !== me && isActive(p.character) && p.character !== 'gouverneur');
     if (!activeTarget) return;
     s = applyAction(s, { type: 'SORCIERE_BEWITCH', playerId: me, character: 'sorciere', targetId: activeTarget.id }).state;
+    // L'ensorcellement endort la cible (elle ne rejouera pas a son propre tour ce
+    // round) et lui interdit de voter : on l'observe ici, AVANT que la resolution
+    // ne fasse eventuellement progresser jusqu'a un nouveau round (qui remet asleep a false).
+    expect(s.players.find((p) => p.id === activeTarget.id)!.asleep).toBe(true);
+    expect(s.players.find((p) => p.id === activeTarget.id)!.cannotVote).toBe(true);
     // Resoudre la requete enchainee par un skip de la capacite controlee
     const req = s.awaiting as { playerId: string; character: string };
     s = applyAction(s, { type: 'ABILITY_SKIP', playerId: req.playerId, character: req.character as never }).state;
     // Le jeu doit avoir progresse (la Sorciere et la cible ne sont plus a rejouer ce tour)
     expect(s.awaiting === null || s.awaiting.type === 'ABILITY' || s.awaiting.type === 'VOTE_DECLARE').toBe(true);
-    // la cible reste asleep (n'agira pas a son propre tour) et cannotVote
-    expect(s.players.find((p) => p.id === activeTarget.id)!.asleep).toBe(true);
   });
 });

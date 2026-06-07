@@ -33,7 +33,7 @@ function gameAtVoteDeclare(n = 7, seed = 1): GameState {
     const a = s.awaiting;
     const actions = enumerateLegalActions(s, a.playerId);
     // Choisir ABILITY_SKIP ou la premiere action disponible
-    const skip = actions.find((x) => x.type === 'ABILITY_SKIP' || x.type === 'MOINE_SKIP' || x.type === 'MARCHAND_SKIP' || x.type === 'NAVIGATEUR_DECISION' || x.type === 'CARTOGRAPHE_PICK');
+    const skip = actions.find((x) => x.type === 'ABILITY_SKIP' || x.type === 'MOINE_SKIP' || x.type === 'MARIONNETTISTE_SKIP' || x.type === 'NAVIGATEUR_DECISION' || x.type === 'CARTOGRAPHE_PICK');
     const action = skip ?? actions[0];
     if (!action) break;
     s = applyAction(s, action).state;

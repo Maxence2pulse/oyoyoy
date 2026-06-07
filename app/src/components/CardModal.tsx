@@ -35,7 +35,7 @@ interface CardModalProps {
   onClose: () => void;
 }
 
-export function CardModal({ card, onClose }: CardModalProps): React.JSX.Element {
+export function CardModal({ card, onClose }: CardModalProps): React.JSX.Element | null {
   // Anim 0 (fermé) → 1 (ouvert). Pilote scale + opacité.
   const anim = useRef(new Animated.Value(0)).current;
   // Carte « retenue » pendant l'animation de fermeture (sinon contenu disparaît avant la fin).
@@ -68,10 +68,7 @@ export function CardModal({ card, onClose }: CardModalProps): React.JSX.Element 
   }, [card, anim]);
 
   const visible = card !== null || shown !== null;
-  if (!visible || shown === null) {
-    // Rien à rendre : Modal fermé.
-    return <Modal visible={false} transparent onRequestClose={onClose} />;
-  }
+  if (!visible || shown === null) return null;
 
   const { width: screenW, height: screenH } = Dimensions.get('window');
   // Carte large mais bornée à l'écran (≈ 70% largeur, plafonnée par la hauteur).

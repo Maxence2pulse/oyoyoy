@@ -63,7 +63,7 @@ export function applyEquipage(s: GameState, action: Action): GameEvent[] {
       const t = s.players.find((p) => p.id === action.targetId);
       if (!t || !t.alive) throw new Error('Cible Offrande invalide');
       if (t.id === s._equipageLastOffrande) throw new Error('Offrande : pas deux fois de suite la meme cible');
-      applyGoldDelta(s, t, +1, events);
+      applyGoldDelta(s, t, +1, events, action.playerId);
       s._equipageLastOffrande = t.id;
       events.push({ type: 'EQUIPAGE_ACTION', action: 'OFFRANDE', playerId: action.playerId });
       break;
@@ -72,7 +72,7 @@ export function applyEquipage(s: GameState, action: Action): GameEvent[] {
       const t = s.players.find((p) => p.id === action.targetId);
       if (!t || !t.alive) throw new Error('Cible Marque invalide');
       if (t.gold < 2) throw new Error('Marque : ne peut pas tuer (cible <2 or)');
-      applyGoldDelta(s, t, -1, events);
+      applyGoldDelta(s, t, -1, events, action.playerId);
       events.push({ type: 'EQUIPAGE_ACTION', action: 'MARQUE', playerId: action.playerId });
       break;
     }

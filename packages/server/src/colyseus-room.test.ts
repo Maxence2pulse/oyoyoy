@@ -118,16 +118,21 @@ describe('OyeRoom — câblage cœur (stub)', () => {
 
     room.onJoin(client, { name: 'Charlie' });
 
-    expect(stub.sent).toContainEqual({ type: 'joined', payload: { id: 'session-charlie' } });
+    // Le 1er arrivé est l'hôte : le message 'joined' porte aussi isHost.
+    expect(stub.sent).toContainEqual({ type: 'joined', payload: { id: 'session-charlie', isHost: true } });
   });
 
-  it('addHuman refuse un doublon de sessionId (ids uniques)', () => {
+  it('addHuman refuse un doublon de sessionId -> erreur envoyee au client', () => {
     const room = new TestableOyeRoom();
-    const client = makeStubClient('dupe') as unknown as Parameters<typeof room.onJoin>[0];
+    const stub = makeStubClient('dupe');
+    const client = stub as unknown as Parameters<typeof room.onJoin>[0];
 
     room.onJoin(client, { name: 'Premier' });
-    // Simuler un deuxième join avec le même sessionId (cas pathologique).
-    expect(() => room.onJoin(client, { name: 'Doublon' })).toThrow();
+    // Deuxième join avec le même sessionId (cas pathologique) : refus gracieux (message 'error').
+    room.onJoin(client, { name: 'Doublon' });
+    expect(stub.sent.some((m) => m.type === 'error')).toBe(true);
+    // Un seul siège pour cet id.
+    expect(room.getGame().seatIds().filter((id) => id === 'dupe')).toHaveLength(1);
   });
 });
 

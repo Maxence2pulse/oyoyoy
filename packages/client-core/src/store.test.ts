@@ -9,6 +9,8 @@ function fakeView(overrides: Partial<PlayerView> = {}): PlayerView {
     phase: 'NAVIGATION',
     round: 1,
     currentIsland: null,
+    captainId: null,
+    activeId: null,
     myFaction: 'PIRATE',
     myCharacter: 'flibustier',
     myInheritedCharacters: [],

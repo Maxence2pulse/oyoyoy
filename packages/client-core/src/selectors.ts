@@ -31,10 +31,12 @@ export function promptText(view: PlayerView): string {
       return 'À vous : déclenchez votre passif ou passez.';
     case 'MOINE_GIVE':
       return 'À vous (Moine) : donnez de l\'or à un voisin ou passez.';
-    case 'MARCHAND_OFFER':
-      return 'À vous (Marchand) : proposez un échange ou passez.';
-    case 'MARCHAND_RESPOND':
-      return `${nameOf(view, a.fromId)} vous propose un échange (${a.amount} or) : acceptez ou refusez.`;
+    case 'MARIONNETTISTE_OFFER':
+      return 'À vous (Marionnettiste) : échangez deux joueurs à or égal ou passez.';
+    case 'AMIRAL_VETO':
+      return 'À vous (Amiral) : retirez un votant du vote en cours ou passez.';
+    case 'MEGALODON_CHOICE':
+      return 'Mégalodon : révélez votre faction (+1 or) ou perdez 2 or.';
     case 'DEMOISELLE_STEAL':
       return 'À vous (Demoiselle) : dérobez une Carte Personnage ou passez.';
     case 'CARTOGRAPHE_CHOOSE':
@@ -128,14 +130,15 @@ export function actionVerb(action: Action): string {
     case 'PASSIVE_SKIP':
     case 'EQUIPAGE_PASS':
     case 'MOINE_SKIP':
-    case 'MARCHAND_SKIP':
+    case 'MARIONNETTISTE_SKIP':
+    case 'AMIRAL_SKIP':
     case 'HERITAGE_SKIP':
     case 'DEMOISELLE_DECLINE':
       return 'Passer';
     case 'CHARMEUR_SLEEP':
       return 'Endormir';
     case 'GOUVERNEUR_ACTION':
-      return action.mode === 'DRAIN' ? 'Drainer' : 'Gagner 1 or';
+      return action.card === 'SOUSTRAIRE' ? 'Soustraire 2 or' : action.card === 'OFFRIR' ? 'Offrir 2 or' : 'Échanger 2 cartes';
     case 'FLIBUSTIER_SHOOT':
       return 'Tirer (−3 or)';
     case 'MEDECIN_HEAL':
@@ -162,14 +165,16 @@ export function actionVerb(action: Action): string {
       return 'Envoyer à la Planche';
     case 'GOUVERNEUR_TIEBREAK':
       return 'Condamner';
-    case 'PIRATE_VENGEUR_STRIKE':
-      return 'Frapper (−5)';
-    case 'ANGE_GARDIEN_REVIVE':
+    case 'VENGEUR_STRIKE':
+      return 'Frapper (−4)';
+    case 'ANGE_ABYSSES_REVIVE':
       return 'Ressusciter';
-    case 'CAPITAINE_TAKE':
-      return 'Prendre 1 or';
+    case 'CROQUE_MORT_STRIKE':
+      return 'Retirer 2 or';
     case 'MAITRE_POUDRE_SPEND':
       return 'Aggraver la perte';
+    case 'ASSASSIN_BRUMES_STRIKE':
+      return 'Frapper les voisins (−2)';
     case 'GARDIEN_ANCRE_ABSORB':
       return 'Encaisser à sa place';
     case 'BANQUIER_GAIN':
@@ -178,10 +183,14 @@ export function actionVerb(action: Action): string {
       return 'Léguer ma carte';
     case 'MOINE_GIVE_ACTION':
       return 'Donner de l\'or';
-    case 'MARCHAND_PROPOSE':
-      return 'Proposer un échange';
-    case 'MARCHAND_ANSWER':
-      return action.accept ? 'Accepter' : 'Refuser';
+    case 'MARIONNETTISTE_SWAP':
+      return 'Manipuler';
+    case 'AMIRAL_REMOVE':
+      return 'Retirer du vote';
+    case 'MEGALODON_REVEAL':
+      return 'Révéler ma faction (+1)';
+    case 'MEGALODON_LOSE':
+      return 'Perdre 2 or';
     case 'DEMOISELLE_STEAL_ACTION':
       return 'Voler 1 or';
     case 'CARTOGRAPHE_PICK':
@@ -222,18 +231,24 @@ export function actionTarget(action: Action, view: PlayerView): { id: string | n
     case 'CACHE_SANG_PROTECT':
     case 'VOTE_TARGET':
     case 'GOUVERNEUR_TIEBREAK':
-    case 'PIRATE_VENGEUR_STRIKE':
+    case 'VENGEUR_STRIKE':
+    case 'CROQUE_MORT_STRIKE':
     case 'MOINE_GIVE_ACTION':
-    case 'MARCHAND_PROPOSE':
     case 'EQUIPAGE_OFFRANDE':
     case 'EQUIPAGE_MARQUE':
       return { id: action.targetId, label: who(action.targetId) };
 
-    // GOUVERNEUR_ACTION : cible uniquement en mode DRAIN (targetId optionnel).
+    // GOUVERNEUR_ACTION : SOUSTRAIRE/OFFRIR ont targetId ; ECHANGER a aId/bId.
     case 'GOUVERNEUR_ACTION':
-      return action.targetId !== undefined
-        ? { id: action.targetId, label: who(action.targetId) }
-        : none;
+      if (action.targetId !== undefined) return { id: action.targetId, label: who(action.targetId) };
+      if (action.aId !== undefined) return { id: action.aId, label: who(action.aId) };
+      return none;
+
+    // MARIONNETTISTE_SWAP : cible principale = le premier joueur echange.
+    case 'MARIONNETTISTE_SWAP':
+      return { id: action.aId, label: who(action.aId) };
+    case 'AMIRAL_REMOVE':
+      return { id: action.voterId, label: who(action.voterId) };
 
     // Cible = un joueur via un champ alternatif.
     case 'VOLEUSE_STEAL':
@@ -241,12 +256,11 @@ export function actionTarget(action: Action, view: PlayerView): { id: string | n
       return { id: action.fromId, label: who(action.fromId) };
     case 'HERITAGE_BEQUEST':
       return { id: action.receiverId, label: who(action.receiverId) };
-    case 'ANGE_GARDIEN_REVIVE':
+    case 'ANGE_ABYSSES_REVIVE':
       return { id: action.deadId, label: who(action.deadId) };
-    case 'CAPITAINE_TAKE':
-      return { id: action.killerId, label: who(action.killerId) };
     case 'MAITRE_POUDRE_SPEND':
     case 'GARDIEN_ANCRE_ABSORB':
+    case 'ASSASSIN_BRUMES_STRIKE':
       return { id: action.victimId, label: who(action.victimId) };
 
     // Cible = une île (pick valide même si ce n'est pas un joueur).

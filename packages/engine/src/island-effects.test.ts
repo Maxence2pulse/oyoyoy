@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { applyIslandEffect, ISLAND_EFFECTS } from './island-effects.js';
 import { defaultIslandMods } from './gold.js';
+import { ISLANDS } from '@oye/content';
 import type { GameState, PlayerState, GameEvent } from './types.js';
 
 function P(id: string, gold = 5): PlayerState {
@@ -19,8 +20,8 @@ describe('island-effects (cadre)', () => {
     expect(s.players.map((p) => p.gold)).toEqual([5, 5]);
   });
 
-  it('un handler existe pour chacun des 29 effets', () => {
-    const ids = ['caverne_doree','ile_reconfort','coffre_tresor','corne_abondance','ile_opulence','ma_tournee','revolte_flots','attaque_serpents','volcan','totem_cupidite','crabe_geant','mauvais_oeil','tresor_maudit','scorbut','remedes_perimes','tribut_planche','oeil_pour_oeil','ile_singe','perroquet_farceur','triangle_bermudes','ile_revelations','ile_cannibales','pacte_maudit','nuit_noire','ile_deserte','ile_repit','vents_contraires','echos_abysses','kraken_affame'];
-    for (const id of ids) expect(typeof ISLAND_EFFECTS[id]).toBe('function');
+  it('un handler existe pour chacune des 37 Cartes Ile classiques', () => {
+    expect(ISLANDS).toHaveLength(37);
+    for (const island of ISLANDS) expect(typeof ISLAND_EFFECTS[island.id]).toBe('function');
   });
 });

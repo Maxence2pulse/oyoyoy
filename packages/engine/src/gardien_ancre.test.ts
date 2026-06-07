@@ -74,23 +74,20 @@ describe('Gardien de l\'Ancre', () => {
     expect(events).toContainEqual({ type: 'PASSIVE_TRIGGERED', passive: 'gardien_ancre', playerId: 'ga' });
   });
 
-  it('coup mortel -> offre lethal:true ; ABSORB ressuscite la victime, le Capitaine en aval est jete', () => {
+  it('coup mortel -> offre lethal:true ; ABSORB ressuscite la victime', () => {
     const flib = P('flib', 'flibustier', 5);
     const cible = P('cible', 'medecin', 2); // 2 - 3 -> meurt
     const ga = P('ga', 'gardien_ancre', 6);
-    const cap = P('cap', 'capitaine', 4);
-    const s = gsWithFlibustierTurn([flib, cible, ga, cap], 'flib');
+    const s = gsWithFlibustierTurn([flib, cible, ga], 'flib');
 
     let state = applyAction(s, { type: 'FLIBUSTIER_SHOOT', playerId: 'flib', character: 'flibustier', targetId: 'cible' }).state;
     expect(state.players.find((p) => p.id === 'cible')!.alive).toBe(false);
 
-    // Gardien en tete (avant le Capitaine), avec lethal:true.
+    // Gardien en tete, avec lethal:true.
     // La cible n'avait que 2 or : la perte effective (realized) est 2 (plancher a 0).
     expect(state.pendingInterrupts?.[0]).toEqual({
       kind: 'GARDIEN_ANCRE', playerId: 'ga', victimId: 'cible', amount: 2, preGold: 2, lethal: true,
     });
-    // Le Capitaine est bien empile (en aval).
-    expect((state.pendingInterrupts ?? []).some((o) => o.kind === 'CAPITAINE')).toBe(true);
 
     state = advance(state);
     expect(state.awaiting).toMatchObject({ type: 'PASSIVE', playerId: 'ga', offer: { kind: 'GARDIEN_ANCRE', lethal: true } });
@@ -103,13 +100,6 @@ describe('Gardien de l\'Ancre', () => {
     expect(events).toContainEqual({ type: 'PLAYER_REVIVED', playerId: 'cible', byPlayerId: 'ga', gold: 2 });
     // Gardien -2 (6 -> 4) : il encaisse la perte effective.
     expect(after.players.find((p) => p.id === 'ga')!.gold).toBe(4);
-
-    // La cascade revalide : l'offre Capitaine devient invalide (victime vivante) -> jetee.
-    const advanced = advance(after);
-    const stillCapitaine = advanced.awaiting?.type === 'PASSIVE'
-      && advanced.awaiting.offer.kind === 'CAPITAINE';
-    expect(stillCapitaine).toBe(false);
-    expect(advanced.players.find((p) => p.id === 'cible')!.alive).toBe(true);
   });
 
   it('PASSIVE_SKIP -> la perte demeure', () => {

@@ -1,8 +1,9 @@
 // packages/engine/src/actions.ts
-import { declareVote, castVote, governorTiebreak, isVotableTarget, applyDemoiselleSteal, applyDemoiselleDecline } from './voting.js';
+import { declareVote, castVote, governorTiebreak, isVotableTarget, applyDemoiselleSteal, applyDemoiselleDecline, applyAmiralRemove, applyAmiralSkip, currentVoters } from './voting.js';
 import { applyAbility, isAbilityAction, enumerateAbilityActions } from './abilities.js';
 import { applyPassive, isPassiveAction, enumeratePassiveActions } from './passives.js';
-import { applyMoine, enumerateMoineActions, applyCartographe, applyNavigateur, applyMarchandOffer, applyMarchandAnswer, enumerateMarchandOffer, enumerateMarchandRespond } from './phase-passives.js';
+import { applyMoine, enumerateMoineActions, applyCartographe, applyNavigateur, applyMarionnettiste, enumerateMarionnettiste } from './phase-passives.js';
+import { applyMegalodon, isMegalodonAction } from './island-effects.js';
 import { applyEquipage, enumerateEquipageActions } from './equipage.js';
 import { advance } from './phases.js';
 import type { Action, ApplyResult, GameEvent, GameState } from './types.js';
@@ -18,10 +19,8 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
   if (isPassiveAction(action)) {
     events.push(...applyPassive(s, action));
   } else if (isPhasePassiveAction(action)) {
-    if (action.type === 'MARCHAND_SKIP' || action.type === 'MARCHAND_PROPOSE') {
-      events.push(...applyMarchandOffer(s, action));
-    } else if (action.type === 'MARCHAND_ANSWER') {
-      events.push(...applyMarchandAnswer(s, action));
+    if (action.type === 'MARIONNETTISTE_SKIP' || action.type === 'MARIONNETTISTE_SWAP') {
+      events.push(...applyMarionnettiste(s, action));
     } else {
       events.push(...applyMoine(s, action));
     }
@@ -29,6 +28,8 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
     events.push(...applyAbility(s, action));
   } else if (isEquipageAction(action)) {
     events.push(...applyEquipage(s, action));
+  } else if (isMegalodonAction(action)) {
+    events.push(...applyMegalodon(s, action));
   } else {
     switch (action.type) {
       case 'VOTE_DECLARE':
@@ -39,6 +40,12 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
         break;
       case 'GOUVERNEUR_TIEBREAK':
         events.push(...governorTiebreak(s, action.playerId, action.targetId));
+        break;
+      case 'AMIRAL_REMOVE':
+        events.push(...applyAmiralRemove(s, action.playerId, action.voterId));
+        break;
+      case 'AMIRAL_SKIP':
+        events.push(...applyAmiralSkip(s, action.playerId));
         break;
       case 'DEMOISELLE_STEAL_ACTION':
         events.push(...applyDemoiselleSteal(s, action.playerId, action.fromId));
@@ -65,9 +72,8 @@ function isPhasePassiveAction(action: Action): boolean {
   return (
     action.type === 'MOINE_SKIP' ||
     action.type === 'MOINE_GIVE_ACTION' ||
-    action.type === 'MARCHAND_SKIP' ||
-    action.type === 'MARCHAND_PROPOSE' ||
-    action.type === 'MARCHAND_ANSWER'
+    action.type === 'MARIONNETTISTE_SKIP' ||
+    action.type === 'MARIONNETTISTE_SWAP'
   );
 }
 
@@ -89,9 +95,20 @@ export function enumerateLegalActions(state: GameState, playerId: string): Actio
   if (a.type === 'ABILITY') return enumerateAbilityActions(state);
   if (a.type === 'PASSIVE') return enumeratePassiveActions(state);
   if (a.type === 'MOINE_GIVE') return enumerateMoineActions(state);
-  if (a.type === 'MARCHAND_OFFER') return enumerateMarchandOffer(state);
-  if (a.type === 'MARCHAND_RESPOND') return enumerateMarchandRespond(state);
+  if (a.type === 'MARIONNETTISTE_OFFER') return enumerateMarionnettiste(state);
   if (a.type === 'EQUIPAGE_MAUDIT_ACTION') return enumerateEquipageActions(state);
+  if (a.type === 'MEGALODON_CHOICE') {
+    return [
+      { type: 'MEGALODON_REVEAL', playerId: a.playerId },
+      { type: 'MEGALODON_LOSE', playerId: a.playerId },
+    ];
+  }
+  if (a.type === 'AMIRAL_VETO') {
+    const me = a.playerId;
+    const acts: Action[] = [{ type: 'AMIRAL_SKIP', playerId: me }];
+    for (const voterId of currentVoters(state)) acts.push({ type: 'AMIRAL_REMOVE', playerId: me, voterId });
+    return acts;
+  }
 
   switch (a.type) {
     case 'VOTE_DECLARE': {

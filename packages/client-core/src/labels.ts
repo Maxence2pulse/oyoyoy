@@ -71,9 +71,9 @@ export function actionLabel(action: Action, view: PlayerView): string {
     case 'CHARMEUR_SLEEP':
       return `Endormir ${who(action.targetId)} (pas de capacité ce tour)`;
     case 'GOUVERNEUR_ACTION':
-      return action.mode === 'DRAIN'
-        ? `Drainer 1 or${action.targetId ? ` à ${who(action.targetId)}` : ''}`
-        : 'Gagner 1 or';
+      if (action.card === 'SOUSTRAIRE') return `Soustraire 2 or${action.targetId ? ` à ${who(action.targetId)}` : ''}`;
+      if (action.card === 'OFFRIR') return `Offrir 2 or${action.targetId ? ` à ${who(action.targetId)}` : ''}`;
+      return `Échanger les Cartes Personnage de ${action.aId ? who(action.aId) : '?'} et ${action.bId ? who(action.bId) : '?'}`;
     case 'FLIBUSTIER_SHOOT':
       return `Tirer sur ${who(action.targetId)} (−3 or)`;
     case 'MEDECIN_HEAL':
@@ -104,18 +104,28 @@ export function actionLabel(action: Action, view: PlayerView): string {
       return `Envoyer ${who(action.targetId)} à la Planche`;
     case 'GOUVERNEUR_TIEBREAK':
       return `Trancher : envoyer ${who(action.targetId)} à la Planche`;
+    case 'AMIRAL_REMOVE':
+      return `Amiral : retirer ${who(action.voterId)} du vote`;
+    case 'AMIRAL_SKIP':
+      return 'Ne pas user du veto (Amiral)';
+    case 'MEGALODON_REVEAL':
+      return 'Mégalodon : révéler ma faction (+1 or)';
+    case 'MEGALODON_LOSE':
+      return 'Mégalodon : ne rien faire (−2 or)';
 
     // --- Passifs reactifs ---
     case 'PASSIVE_SKIP':
       return 'Passer (ne pas déclencher mon passif)';
-    case 'PIRATE_VENGEUR_STRIKE':
-      return `Vengeance : frapper ${who(action.targetId)}`;
-    case 'ANGE_GARDIEN_REVIVE':
-      return `Ressusciter ${who(action.deadId)}`;
-    case 'CAPITAINE_TAKE':
-      return `Prendre la place du tueur ${who(action.killerId)}`;
+    case 'VENGEUR_STRIKE':
+      return `Vengeance : frapper ${who(action.targetId)} (-4 or)`;
+    case 'ANGE_ABYSSES_REVIVE':
+      return `Ressusciter ${who(action.deadId)} (sacrifier 3 or)`;
+    case 'CROQUE_MORT_STRIKE':
+      return `Croque-Mort : retirer 2 or à ${who(action.targetId)}`;
     case 'MAITRE_POUDRE_SPEND':
       return `Dépenser ${action.amount} or pour sauver ${who(action.victimId)}`;
+    case 'ASSASSIN_BRUMES_STRIKE':
+      return `Brumes : retirer 2 or aux voisins de ${who(action.victimId)}`;
     case 'GARDIEN_ANCRE_ABSORB':
       return `Absorber la perte d'or de ${who(action.victimId)}`;
     case 'BANQUIER_GAIN':
@@ -132,12 +142,10 @@ export function actionLabel(action: Action, view: PlayerView): string {
       return `Donner ${action.amount} or à ${who(action.targetId)}`;
     case 'MOINE_SKIP':
       return 'Ne rien donner (Moine)';
-    case 'MARCHAND_PROPOSE':
-      return `Proposer un échange à ${who(action.targetId)} contre ${action.amount} or`;
-    case 'MARCHAND_SKIP':
-      return 'Ne pas proposer d\'échange (Marchand)';
-    case 'MARCHAND_ANSWER':
-      return action.accept ? 'Accepter l\'échange' : 'Refuser l\'échange';
+    case 'MARIONNETTISTE_SWAP':
+      return `Manipuler : ${who(action.aId)} ↔ ${who(action.bId)}, voler 1 or à ${who(action.stealFromId)}`;
+    case 'MARIONNETTISTE_SKIP':
+      return 'Ne pas manipuler (Marionnettiste)';
     case 'DEMOISELLE_STEAL_ACTION':
       return `Dérober la Carte Personnage de ${who(action.fromId)}`;
     case 'DEMOISELLE_DECLINE':
@@ -203,6 +211,8 @@ export function eventText(event: PublicEvent, view: PlayerView): string {
       return `${who(event.targetId)} a été endormi par ${actor(event.byPlayerId)}.`;
     case 'CUISTOT_ROLLED':
       return `Le Cuistot (${who(event.playerId)}) a lancé le dé : ${event.roll}.`;
+    case 'MEDECIN_POTION':
+      return `Le Médecin (${who(event.playerId)}) a concocté un ${event.potion === 'POISON' ? 'Poison' : 'Remède'}.`;
     case 'PERSONA_SWAPPED':
       return `${who(event.playerA)} et ${who(event.playerB)} ont échangé leur Carte Personnage.`;
     case 'ORACLE_RESULT':
@@ -223,6 +233,10 @@ export function eventText(event: PublicEvent, view: PlayerView): string {
       return `${who(event.fromId)} a donné sa Carte Personnage à ${who(event.toId)}.`;
     case 'PERSONAS_SHUFFLED':
       return 'Les Cartes Personnage ont été mélangées.';
+    case 'FACTIONS_SHUFFLED':
+      return 'Les Cartes Faction ont été mélangées et redistribuées.';
+    case 'MEGALODON_REVEALED':
+      return `${who(event.playerId)} (Capitaine) révèle sa faction : ${factionName(event.faction)}.`;
     case 'GOLD_SWAPPED':
       return `${who(event.playerA)} et ${who(event.playerB)} ont échangé leur or.`;
     case 'SACRIFICED':
@@ -249,6 +263,12 @@ export function eventText(event: PublicEvent, view: PlayerView): string {
       return `Le Marchand a échangé sa Carte avec ${who(event.targetId)} (${event.amount} or).`;
     case 'TRADE_REFUSED':
       return `${who(event.targetId)} a refusé l'échange du Marchand.`;
+    case 'VOTE_RESOLVED':
+      return event.eliminatedId !== null
+        ? `${who(event.eliminatedId)} est jeté par-dessus bord.`
+        : event.tie
+          ? 'Égalité — le Gouverneur tranche.'
+          : 'Personne n\'est éliminé.';
     default:
       return assertNever(event);
   }
@@ -262,7 +282,7 @@ function phaseName(phase: Phase): string {
     case 'NAVIGATION':
       return 'Navigation';
     case 'NUIT':
-      return 'Silence des Flots';
+      return 'Nuit';
     case 'PLANCHE':
       return 'Planche';
     case 'TERMINE':

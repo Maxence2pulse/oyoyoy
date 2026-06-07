@@ -38,7 +38,7 @@ describe('Maitre de la Poudre', () => {
 
     // Le Gouverneur draine la cible (-2) -> 6-2=4, la cible survit.
     let state = applyAction(s, {
-      type: 'GOUVERNEUR_ACTION', playerId: 'gov', character: 'gouverneur', mode: 'DRAIN', targetId: 'cible',
+      type: 'GOUVERNEUR_ACTION', playerId: 'gov', character: 'gouverneur', card: 'SOUSTRAIRE', targetId: 'cible',
     }).state;
 
     expect(state.players.find((p) => p.id === 'cible')!.gold).toBe(4);
@@ -60,7 +60,7 @@ describe('Maitre de la Poudre', () => {
     const s = gsWithGouverneurTurn([gov, cible, mp], 'gov');
 
     let state = applyAction(s, {
-      type: 'GOUVERNEUR_ACTION', playerId: 'gov', character: 'gouverneur', mode: 'DRAIN', targetId: 'cible',
+      type: 'GOUVERNEUR_ACTION', playerId: 'gov', character: 'gouverneur', card: 'SOUSTRAIRE', targetId: 'cible',
     }).state;
     state = advance(state);
     expect(state.awaiting?.type).toBe('PASSIVE');
@@ -81,7 +81,7 @@ describe('Maitre de la Poudre', () => {
     const s = gsWithGouverneurTurn([gov, cible, mp], 'gov');
 
     let state = applyAction(s, {
-      type: 'GOUVERNEUR_ACTION', playerId: 'gov', character: 'gouverneur', mode: 'DRAIN', targetId: 'cible',
+      type: 'GOUVERNEUR_ACTION', playerId: 'gov', character: 'gouverneur', card: 'SOUSTRAIRE', targetId: 'cible',
     }).state;
     // Apres DRAIN : cible=4, Maitre=3
     state = advance(state);
@@ -103,7 +103,7 @@ describe('Maitre de la Poudre', () => {
     expect(goldEvents.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('perte mortelle initiale (victime morte) -> pas d offre MAITRE_POUDRE (mais offre CAPITAINE possible)', () => {
+  it('perte mortelle initiale (victime morte) -> pas d offre MAITRE_POUDRE', () => {
     // Gouverneur draine (-2) une cible a exactement 2 or -> cible morte
     const gov = P('gov', 'gouverneur', 5, 10);
     const cible = P('cible', 'medecin', 2); // 2 - 2 = 0 -> morte
@@ -111,7 +111,7 @@ describe('Maitre de la Poudre', () => {
     const s = gsWithGouverneurTurn([gov, cible, mp], 'gov');
 
     let state = applyAction(s, {
-      type: 'GOUVERNEUR_ACTION', playerId: 'gov', character: 'gouverneur', mode: 'DRAIN', targetId: 'cible',
+      type: 'GOUVERNEUR_ACTION', playerId: 'gov', character: 'gouverneur', card: 'SOUSTRAIRE', targetId: 'cible',
     }).state;
 
     // La cible est morte (0 or) : pas d'offre MAITRE_POUDRE en file.
@@ -127,7 +127,7 @@ describe('Maitre de la Poudre', () => {
     const s = gsWithGouverneurTurn([gov, cible, mp], 'gov');
 
     let state = applyAction(s, {
-      type: 'GOUVERNEUR_ACTION', playerId: 'gov', character: 'gouverneur', mode: 'DRAIN', targetId: 'cible',
+      type: 'GOUVERNEUR_ACTION', playerId: 'gov', character: 'gouverneur', card: 'SOUSTRAIRE', targetId: 'cible',
     }).state;
 
     const hasMPOffer = (state.pendingInterrupts ?? []).some((o) => o.kind === 'MAITRE_POUDRE');

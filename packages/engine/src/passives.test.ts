@@ -22,18 +22,18 @@ function baseState(): GameState {
 describe('framework interruptions', () => {
   it('drainInterrupts pose awaiting=PASSIVE sur la premiere offre valide', () => {
     const s = baseState();
-    s.pendingInterrupts = [{ kind: 'PIRATE_VENGEUR', playerId: s.players[0]!.id }];
+    s.pendingInterrupts = [{ kind: 'VENGEUR', playerId: s.players[0]!.id }];
     drainInterrupts(s);
     expect(s.awaiting).toEqual({
       type: 'PASSIVE',
       playerId: s.players[0]!.id,
-      offer: { kind: 'PIRATE_VENGEUR', playerId: s.players[0]!.id },
+      offer: { kind: 'VENGEUR', playerId: s.players[0]!.id },
     });
   });
 
   it('PASSIVE_SKIP consomme l offre et libere awaiting', () => {
     const s = baseState();
-    s.pendingInterrupts = [{ kind: 'PIRATE_VENGEUR', playerId: s.players[0]!.id }];
+    s.pendingInterrupts = [{ kind: 'VENGEUR', playerId: s.players[0]!.id }];
     const drained = advance(s);
     expect(drained.awaiting?.type).toBe('PASSIVE');
     const actions = enumerateLegalActions(drained, s.players[0]!.id);

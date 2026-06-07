@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Oye — La Planche & phases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --brass:#c8a24c; --brass-bright:#e7cd86; --brass-deep:#8a6f30;
+    --cream:#efe6d2; --muted:#90a3b0; --faint:#5c6e7b; --ecume:#b14a40;
+    --sans:'Inter',-apple-system,system-ui,sans-serif; --serif:'Cinzel',Georgia,serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--sans);background:#060d14;color:var(--cream);padding:30px;
+    display:flex;flex-wrap:wrap;gap:34px;justify-content:center}
+  .frame{display:flex;flex-direction:column;gap:10px;align-items:center}
+  .frame>.cap{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--brass);font-weight:700;opacity:.85}
+  .phone{position:relative;width:380px;height:760px;overflow:hidden;border-radius:30px;border:1px solid rgba(255,255,255,.06)}
+  .card{position:relative;border-radius:11px;overflow:hidden;background:#0a131c;border:1.5px solid var(--brass-deep);
+    box-shadow:0 12px 22px rgba(0,0,0,.55)}
+  .card img{width:100%;height:100%;object-fit:cover;display:block}
+  .keyline{position:absolute;inset:3px;border:1px solid rgba(231,205,134,.35);border-radius:8px;pointer-events:none}
+  .gloss{position:absolute;inset:0;background:linear-gradient(180deg, rgba(255,250,235,.15), transparent 34%);pointer-events:none}
+  .btn{border-radius:14px;padding:14px 12px;text-align:center;font-family:var(--serif);font-weight:700;font-size:14px;
+    letter-spacing:.5px;color:var(--cream);background:linear-gradient(180deg,#1d3340,#142532);
+    border:1px solid rgba(231,205,134,.5);box-shadow:0 6px 14px rgba(0,0,0,.4)}
+
+  /* ============ LA PLANCHE ============ */
+  .planche{background:
+     radial-gradient(60% 30% at 50% 12%, rgba(180,200,220,.10), transparent 70%),
+     linear-gradient(180deg, #0a1622 0%, #0b1a28 38%, #0c2030 56%, #08161f 100%);}
+  .moon{position:absolute;top:46px;left:50%;transform:translateX(-50%);width:60px;height:60px;border-radius:50%;
+    background:radial-gradient(circle at 38% 38%, #f4efe0, #c9c3b0 60%, #8f8b7c);
+    box-shadow:0 0 50px 12px rgba(231,225,200,.25)}
+  .p-head{position:absolute;top:120px;left:0;right:0;text-align:center}
+  .p-title{font-family:var(--serif);font-weight:900;font-size:30px;letter-spacing:5px;color:var(--cream);text-shadow:0 3px 16px rgba(0,0,0,.6)}
+  .p-sub{font-size:12.5px;color:var(--muted);margin-top:8px;letter-spacing:.5px}
+  .p-cost{display:inline-flex;align-items:center;gap:6px;margin-top:12px;font-size:12px;color:var(--brass-bright);font-weight:600;
+    border:1px solid var(--line,rgba(200,162,76,.3));padding:5px 13px;border-radius:999px;background:rgba(10,18,26,.5)}
+
+  /* la mer */
+  .sea{position:absolute;left:0;right:0;bottom:0;height:235px;overflow:hidden}
+  .sea .w{position:absolute;left:-10%;right:-10%;width:120%}
+  .sea .w1{bottom:120px;opacity:.5}.sea .w2{bottom:70px;opacity:.7}.sea .w3{bottom:0;opacity:1}
+  .seafill{position:absolute;left:0;right:0;bottom:0;height:150px;background:linear-gradient(180deg,#0e2c40,#06131d)}
+
+  /* la planche (bois) */
+  .plank{position:absolute;bottom:300px;left:-12px;width:300px;height:34px;transform:rotate(-1deg);
+    background:
+      repeating-linear-gradient(90deg, rgba(0,0,0,.18) 0 2px, transparent 2px 46px),
+      linear-gradient(180deg,#6b4a2a,#4f351d);
+    border-top:2px solid #835f38;border-bottom:3px solid #2f1f10;border-radius:2px;
+    box-shadow:0 14px 26px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,220,170,.2)}
+  .plank::after{content:"";position:absolute;right:-2px;top:-3px;bottom:-4px;width:7px;background:#2a1a0c;border-radius:0 3px 3px 0}
+
+  /* condamnés sur la planche */
+  .convicts{position:absolute;bottom:330px;left:18px;right:14px;display:flex;align-items:flex-end;gap:14px}
+  .convict{display:flex;flex-direction:column;align-items:center;gap:8px}
+  .convict .card{width:78px;height:109px}
+  .convict .name{font-size:11.5px;color:var(--cream);font-weight:600}
+  .votes{display:flex;align-items:center;gap:4px}
+  .votes .pip{width:8px;height:8px;border-radius:50%;background:rgba(231,205,134,.25)}
+  .votes .pip.on{background:var(--brass-bright);box-shadow:0 0 7px var(--brass-bright)}
+  /* le condamné en tête : au bout, penché, halo rouge, près de tomber */
+  .convict.leading{transform:translateY(6px) rotate(7deg)}
+  .convict.leading .card{border-color:var(--ecume);box-shadow:0 0 22px rgba(177,74,64,.55),0 12px 22px rgba(0,0,0,.6)}
+  .convict.leading .name{color:#e8b4ab}
+  .tag-out{position:absolute;top:-26px;left:50%;transform:translateX(-50%);font-size:9px;letter-spacing:1.5px;
+    text-transform:uppercase;color:#fff;background:var(--ecume);padding:3px 9px;border-radius:999px;white-space:nowrap;
+    box-shadow:0 4px 10px rgba(0,0,0,.5)}
+
+  .p-actions{position:absolute;bottom:30px;left:16px;right:16px;display:flex;flex-direction:column;gap:10px;align-items:center}
+  .p-hint{font-size:11.5px;color:var(--muted);letter-spacing:.4px}
+  .p-actions .btn{width:60%}
+
+  /* ============ NUIT ============ */
+  .nuit{background:
+     radial-gradient(50% 26% at 50% 9%, rgba(150,180,220,.16), transparent 70%),
+     linear-gradient(180deg,#0a1226 0%,#0c162e 50%,#070c1a 100%)}
+  .stars i{position:absolute;width:2px;height:2px;border-radius:50%;background:#cdd8ee;opacity:.7}
+  .nuit .safe{position:absolute;inset:0;padding:40px 16px 26px;display:flex;flex-direction:column}
+  .nuit .topbar{display:flex;flex-direction:column;align-items:center;gap:6px}
+  .nuit .ph{font-family:var(--serif);font-weight:900;font-size:20px;letter-spacing:3px;text-transform:uppercase;color:#dde6f5}
+  .nuit .rule{width:118px;height:1px;background:linear-gradient(90deg,transparent,#9db8e0,transparent)}
+  .nuit .meta{font-size:12px;color:#8ea3c4}.nuit .meta b{color:#cdd8ee}
+  .nmoon{position:absolute;top:40px;right:40px;width:34px;height:34px;border-radius:50%;
+    background:radial-gradient(circle at 38% 38%,#eef1fb,#aab6d6);box-shadow:0 0 26px rgba(170,182,214,.5)}
+  .nuit .rail{display:flex;gap:13px;justify-content:center;margin-top:32px}
+  .nuit .seat{width:104px;display:flex;flex-direction:column;align-items:center;gap:7px}
+  .nuit .seat .card{width:104px;height:145px}
+  .nuit .seat .card::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(40,60,110,.28),rgba(20,28,60,.34))}
+  .nuit .seat.active .card{border-color:#aec2ea;box-shadow:0 0 22px rgba(150,180,230,.5),0 12px 22px rgba(0,0,0,.55);transform:translateY(-6px)}
+  .nuit .nm{font-size:12px;color:#cfd8ec;font-weight:600}
+  .nuit .gold{display:flex;align-items:center;gap:5px;font-weight:700;font-size:14px;color:#cdd8ee}
+  .nuit .gold img{width:16px;height:16px}.nuit .gold .max{color:#5d6b8a;font-weight:500;font-size:12px}
+  .nuit .hero{position:absolute;bottom:120px;left:50%;transform:translateX(-50%);width:128px;aspect-ratio:.715;border-radius:14px;overflow:hidden;border:2px solid #aec2ea;background:#0a131c;box-shadow:0 0 22px rgba(150,180,230,.4),0 16px 28px rgba(0,0,0,.6)}
+  .nuit .hero img{width:100%;height:100%;object-fit:cover}
+  .nuit .hint{position:absolute;bottom:42px;left:0;right:0;text-align:center;font-size:12px;color:#8ea3c4;font-style:italic}
+</style>
+</head>
+<body>
+
+  <!-- ===== LA PLANCHE ===== -->
+  <div class="frame">
+    <div class="cap">La Planche (refaite)</div>
+    <div class="phone planche">
+      <div class="moon"></div>
+      <div class="p-head">
+        <div class="p-title">LA PLANCHE</div>
+        <div class="p-sub">Qui jette-t-on aux requins ?</div>
+        <div class="p-cost"><img src="../assets/cards/ui/coin.webp" style="width:14px;height:14px"> Voter coûte 1 or</div>
+      </div>
+
+      <div class="sea">
+        <svg class="w w1" viewBox="0 0 500 40" preserveAspectRatio="none"><path d="M0 20 Q60 4 120 20 T240 20 T360 20 T480 20 T600 20 V40 H0Z" fill="#10394f"/></svg>
+        <svg class="w w2" viewBox="0 0 500 40" preserveAspectRatio="none"><path d="M0 22 Q70 6 140 22 T280 22 T420 22 T560 22 V40 H0Z" fill="#0c2c3f"/></svg>
+        <div class="seafill"></div>
+      </div>
+
+      <div class="plank"></div>
+
+      <div class="convicts">
+        <div class="convict">
+          <div class="votes"><span class="pip on"></span></div>
+          <div class="card"><img src="../assets/cards/personnages/gouverneur.webp"><div class="gloss"></div><div class="keyline"></div></div>
+          <div class="name">Bot 1</div>
+        </div>
+        <div class="convict">
+          <div class="votes"><span class="pip on"></span><span class="pip on"></span></div>
+          <div class="card"><img src="../assets/cards/personnages/sirene.webp"><div class="gloss"></div><div class="keyline"></div></div>
+          <div class="name">Bot 4</div>
+        </div>
+        <div class="convict leading">
+          <div class="tag-out">Par-dessus bord</div>
+          <div class="votes"><span class="pip on"></span><span class="pip on"></span><span class="pip on"></span></div>
+          <div class="card"><img src="../assets/cards/personnages/charmeur.webp"><div class="gloss"></div><div class="keyline"></div></div>
+          <div class="name">Bot 2</div>
+        </div>
+      </div>
+
+      <div class="p-actions">
+        <div class="p-hint">Touchez un personnage pour voter contre lui</div>
+        <div class="btn">S'abstenir</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== NUIT ===== -->
+  <div class="frame">
+    <div class="cap">Phase Nuit — ambiance</div>
+    <div class="phone nuit">
+      <div class="nmoon"></div>
+      <div class="stars"><i style="top:80px;left:60px"></i><i style="top:130px;left:300px"></i><i style="top:200px;left:120px"></i><i style="top:90px;left:200px"></i><i style="top:260px;left:330px"></i><i style="top:300px;left:40px"></i></div>
+      <div class="safe">
+        <div class="topbar">
+          <div class="ph">Silence des Flots</div>
+          <div class="rule"></div>
+          <div class="meta">Tour <b>2</b> · Nuit noire</div>
+        </div>
+        <div class="rail">
+          <div class="seat"><div class="card"><img src="../assets/cards/personnages/gouverneur.webp"><div class="keyline"></div></div><span class="nm">Bot 1</span><span class="gold"><img src="../assets/cards/ui/coin.webp">10<span class="max">/10</span></span></div>
+          <div class="seat active"><div class="card"><img src="../assets/cards/personnages/voleuse.webp"><div class="keyline"></div></div><span class="nm">Bot 3</span><span class="gold"><img src="../assets/cards/ui/coin.webp">5<span class="max">/8</span></span></div>
+          <div class="seat"><div class="card"><img src="../assets/cards/personnages/sirene.webp"><div class="keyline"></div></div><span class="nm">Bot 4</span><span class="gold"><img src="../assets/cards/ui/coin.webp">5<span class="max">/8</span></span></div>
+        </div>
+      </div>
+      <div class="hero"><img src="../assets/cards/personnages/medecin.webp"></div>
+      <div class="hint">Les personnages de la nuit s'éveillent…</div>
+    </div>
+  </div>
+
+</body>
+</html>

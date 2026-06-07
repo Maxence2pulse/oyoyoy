@@ -71,7 +71,7 @@ describe('Moine des Recifs — fenetre de don a l entree de Navigation', () => {
     expect(state.players.find((p) => p.id === 'b1')!.gold).toBe(7);
     expect(events).toContainEqual({ type: 'PASSIVE_TRIGGERED', passive: 'moine', playerId: 'mo' });
     expect(events).toContainEqual({ type: 'GOLD_CHANGED', playerId: 'mo', delta: -3, gold: 2 });
-    expect(events).toContainEqual({ type: 'GOLD_CHANGED', playerId: 'b1', delta: 3, gold: 7 });
+    expect(events).toContainEqual({ type: 'GOLD_CHANGED', playerId: 'b1', delta: 3, gold: 7, byPlayerId: 'mo' });
   });
 
   it('cas 4 : MOINE_SKIP -> rien, on passe a l appel du Jour', () => {

@@ -3,7 +3,7 @@ import { factionCountsFor, charactersFor, type Faction } from '@oye/content';
 import { createRng } from './rng.js';
 import type { GameConfig, GameState, PlayerState } from './types.js';
 
-const GOVERNOR_MAX_GOLD = 10;
+const GOVERNOR_MAX_GOLD = 9;
 const DEFAULT_MAX_GOLD = 7;
 
 export function createGame(config: GameConfig): GameState {
@@ -42,10 +42,14 @@ export function createGame(config: GameConfig): GameState {
     };
   });
 
+  // Boussole : le joueur a gauche du Gouverneur est le Capitaine du 1er tour.
+  const captainSeat = (governorSeat - 1 + n) % n;
+
   return {
     players,
     phase: 'DECOUVERTE',
     round: 1,
+    captainSeat,
     awaiting: null,
     currentIsland: null,
     vote: null,

@@ -2,7 +2,8 @@
 import { createRng, roundSeed, TIEBREAK_SALT } from './rng.js';
 import { applyGoldDelta } from './gold.js';
 import { onDeath } from './passives.js';
-import { amiralImmuneFrom } from './board.js';
+import { pecheurImmuneFrom } from './board.js';
+import { FEMININE_IDS } from '@oye/content';
 import type { GameState, GameEvent, PlayerState } from './types.js';
 
 /** Joueurs sollicites pour voter : vivants, hors Gouverneur, dans l'ordre de table. */
@@ -18,7 +19,7 @@ function eligibleVoters(s: GameState): PlayerState[] {
 export function isVotableTarget(s: GameState, voterId: string, targetId: string): boolean {
   const t = s.players.find((p) => p.id === targetId);
   return !!t && t.alive && t.id !== voterId && t.character !== 'gouverneur' && s.islandMods?.sacrificedId !== targetId
-    && !amiralImmuneFrom(s, voterId, targetId);
+    && !pecheurImmuneFrom(s, voterId, targetId);
 }
 
 /** Le prochain votant non encore passe (n'a ni vote ni decline). */
@@ -98,7 +99,7 @@ export function applyDemoiselleSteal(s: GameState, playerId: string, fromId: str
     throw new Error('Cible de vol invalide (Demoiselle)');
   }
   const events: GameEvent[] = [];
-  applyGoldDelta(s, victim, -1, events);
+  applyGoldDelta(s, victim, -1, events, dem.id);
   applyGoldDelta(s, dem, +1, events);
   events.push({ type: 'PASSIVE_TRIGGERED', passive: 'demoiselle', playerId: dem.id });
   // Elle peut maintenant payer son vote : enchainer sur la declaration.
@@ -177,7 +178,9 @@ export function governorTiebreak(s: GameState, playerId: string, targetId: strin
     throw new Error('Tiebreak inattendu');
   }
   s.awaiting = null; // le Gouverneur a tranche
-  condemn(s, targetId); // gere la protection du Cache-Sang (revelation + relance si protege)
+  // Le decompte (VOTE_RESOLVED) a deja ete emis au moment de poser le tiebreak :
+  // on ne le re-emet pas ici (tally=null), seule l'elimination effective suit.
+  condemn(s, targetId, null, false); // gere la protection du Cache-Sang (revelation + relance si protege)
   return []; // condemn pousse ses events directement dans s.log via eliminateInto
 }
 
@@ -189,6 +192,8 @@ export function resolveVoteIfReady(s: GameState): boolean {
   if (!s.vote) return false;
   if (s.awaiting) return false; // encore une action en attente
   if (allDecided(s) && !s._planche_done) {
+    // Fenetre Amiral : une fois tous les votes exprimes, il peut retirer un votant.
+    if (maybePromptAmiral(s)) return false;
     resolve(s);
     // resolve() peut poser une attente (tiebreak Gouverneur) : pas encore resolu.
     if (s.awaiting) return false;
@@ -196,37 +201,103 @@ export function resolveVoteIfReady(s: GameState): boolean {
   return Boolean(s._planche_done);
 }
 
+/** Pose la fenetre AMIRAL_VETO si un Amiral vivant n'a pas encore agi et qu'il y a des votants. */
+function maybePromptAmiral(s: GameState): boolean {
+  if (s._amiralUsed || s.islandMods?.gouverneurAmiralDisabled) return false; // Mutinerie bloque l'Amiral
+
+  const amiral = s.players.find((p) => p.alive && p.character === 'amiral');
+  if (!amiral || !s.vote || s.vote.voters.length === 0) return false;
+  s.awaiting = { type: 'AMIRAL_VETO', playerId: amiral.id };
+  return true;
+}
+
+/** L'Amiral retire un votant du vote en cours (son ballot est annule ; il ne recupere pas l'or paye). */
+export function applyAmiralRemove(s: GameState, playerId: string, voterId: string): GameEvent[] {
+  if (s.awaiting?.type !== 'AMIRAL_VETO' || s.awaiting.playerId !== playerId) throw new Error('Veto Amiral inattendu');
+  const vote = s.vote!;
+  if (!vote.voters.includes(voterId)) throw new Error('Votant invalide (Amiral)');
+  vote.voters = vote.voters.filter((v) => v !== voterId);
+  delete vote.ballots[voterId];
+  addDeclined(s, voterId); // retire du vote : ne re-vote pas (et ne recupere pas l'or paye)
+  s._amiralUsed = true;
+  s.awaiting = null;
+  return [{ type: 'PASSIVE_TRIGGERED', passive: 'amiral', playerId }];
+}
+
+/** L'Amiral renonce a son veto. */
+export function applyAmiralSkip(s: GameState, playerId: string): GameEvent[] {
+  if (s.awaiting?.type !== 'AMIRAL_VETO' || s.awaiting.playerId !== playerId) throw new Error('Skip Amiral inattendu');
+  s._amiralUsed = true;
+  s.awaiting = null;
+  return [];
+}
+
+/** Votants encore presents dans le vote courant (pour l'enumeration du veto Amiral). */
+export function currentVoters(s: GameState): string[] {
+  return s.vote ? [...s.vote.voters] : [];
+}
+
 function allDecided(s: GameState): boolean {
   return nextVoter(s) === undefined;
 }
 
+/**
+ * Construit le decompte public d'un vote (les ballots courants). Voix par cible
+ * (>=1), tri voix DESC puis targetId ASC. Les FORCED_VOTE (Sirene) sont deja
+ * presents dans `vote.ballots`, donc inclus.
+ */
+function buildTally(s: GameState): { targetId: string; votes: number }[] {
+  const feminineDouble = s.islandMods?.feminineVotesDouble ?? false; // Honneur aux dames
+  const counts = new Map<string, number>();
+  for (const [voterId, targetId] of Object.entries(s.vote!.ballots)) {
+    const voter = s.players.find((p) => p.id === voterId);
+    const weight = feminineDouble && voter && FEMININE_IDS.has(voter.character) ? 2 : 1;
+    counts.set(targetId, (counts.get(targetId) ?? 0) + weight);
+  }
+  return [...counts.entries()]
+    .map(([targetId, votes]) => ({ targetId, votes }))
+    .sort((a, b) => b.votes - a.votes || (a.targetId < b.targetId ? -1 : a.targetId > b.targetId ? 1 : 0));
+}
+
+/** Emet l'event public VOTE_RESOLVED pour le decompte courant. */
+function emitVoteResolved(
+  s: GameState,
+  tally: { targetId: string; votes: number }[],
+  eliminatedId: string | null,
+  tie: boolean,
+): void {
+  s.log.push({ type: 'VOTE_RESOLVED', tally, eliminatedId, tie });
+}
+
 /** Resout le vote : compte les ballots, elimine, ou demande un tiebreak. */
 function resolve(s: GameState): void {
-  const tally = new Map<string, number>();
-  for (const targetId of Object.values(s.vote!.ballots)) {
-    tally.set(targetId, (tally.get(targetId) ?? 0) + 1);
-  }
-  if (tally.size === 0) {
-    s._planche_done = true; // personne n'a vote : aucun saut
+  const tally = buildTally(s);
+  if (tally.length === 0) {
+    // Personne n'a vote : aucun saut. On emet quand meme le decompte (vide).
+    emitVoteResolved(s, tally, null, false);
+    s._planche_done = true;
     return;
   }
-  const max = Math.max(...tally.values());
-  const leaders = [...tally.entries()].filter(([, c]) => c === max).map(([id]) => id);
+  const max = tally[0]!.votes;
+  const leaders = tally.filter((t) => t.votes === max).map((t) => t.targetId);
+  const tie = leaders.length > 1;
 
-  if (leaders.length === 1) {
-    condemn(s, leaders[0]!);
+  if (!tie) {
+    condemn(s, leaders[0]!, tally, tie);
     return;
   }
 
   // Egalite : le Gouverneur tranche s'il est vivant ; sinon RNG deterministe.
   const gov = s.players.find((p) => p.character === 'gouverneur');
   if (gov && gov.alive) {
+    // Le decompte est public maintenant ; l'elimination effective suivra le tiebreak.
+    emitVoteResolved(s, tally, null, true);
     s.awaiting = { type: 'GOUVERNEUR_TIEBREAK', playerId: gov.id };
     s._planche_tie = leaders;
     return; // finalisation differee a governorTiebreak
   }
   const rng = createRng(roundSeed(s.rngSeed, s.round, TIEBREAK_SALT));
-  condemn(s, leaders[rng.int(leaders.length)]!);
+  condemn(s, leaders[rng.int(leaders.length)]!, tally, tie);
 }
 
 /**
@@ -234,12 +305,19 @@ function resolve(s: GameState): void {
  * (et protection non encore consommee), revele la protection et RELANCE le vote
  * au lieu d'eliminer. Sinon, elimine et finalise la Planche.
  */
-function condemn(s: GameState, targetId: string): void {
+function condemn(
+  s: GameState,
+  targetId: string,
+  tally: { targetId: string; votes: number }[] | null,
+  tie: boolean,
+): void {
   const target = s.players.find((p) => p.id === targetId)!;
   if (target.protectedBy && !s._protectionUsed) {
     const protector = target.protectedBy;
     s._protectionUsed = true;
     target.protectedBy = null;
+    // Decompte resolu mais aucune elimination ce tour (la protection annule le saut).
+    if (tally !== null) emitVoteResolved(s, tally, null, tie);
     s.log.push({ type: 'PROTECTION_REVEALED', targetId, byPlayerId: protector });
     s.log.push({ type: 'REVOTE', reason: 'PROTECTION' });
     // Relancer un vote neuf (la protection est depensee : le protege redevient ciblable).
@@ -248,6 +326,8 @@ function condemn(s: GameState, targetId: string): void {
     promptNext(s);
     return;
   }
+  // Emis juste avant PLAYER_DIED : l'UI montre le decompte puis l'elimination.
+  if (tally !== null) emitVoteResolved(s, tally, targetId, tie);
   eliminateInto(s, targetId);
   s._planche_done = true;
 }

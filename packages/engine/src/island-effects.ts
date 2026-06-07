@@ -66,12 +66,13 @@ export const ISLAND_EFFECTS: Record<string, IslandEffect> = {
     }
   },
   triangle_bermudes: (s, ev) => {
+    // Melange et redistribue les CARTES FACTION des vivants (le Gouverneur reste Noble).
     const movers = s.players.filter((p) => p.alive && p.character !== 'gouverneur');
     if (movers.length < 2) return;
     const rng = createRng(roundSeed(s.rngSeed, s.round, CHAOS_SALT));
-    const shuffled = rng.shuffle(movers.map((p) => p.character));
-    movers.forEach((p, i) => { p.character = shuffled[i]!; });
-    ev.push({ type: 'PERSONAS_SHUFFLED' });
+    const shuffled = rng.shuffle(movers.map((p) => p.faction));
+    movers.forEach((p, i) => { p.faction = shuffled[i]!; });
+    ev.push({ type: 'FACTIONS_SHUFFLED' }); // secret : aucune faction revelee
   },
   ile_singe: (s) => { s.islandMods!.singeCanSwapGold = true; },
   ile_revelations: (s, ev) => {
@@ -99,7 +100,68 @@ export const ISLAND_EFFECTS: Record<string, IslandEffect> = {
   // la Sirene est reportee (revision du scan d'appel — note Plan 3b/ulterieur).
   echos_abysses: (s) => { s.islandMods!.sireneTwice = true; },
   kraken_affame: (s) => { s.islandMods!.doublePlanche = true; },
+
+  // ── Cartes ajoutees au roster officiel « Hoy » ──────────────────────────────
+  // Ile etrange : chaque joueur peut, au choix, gagner 1 or OU consulter la faction
+  // de son voisin de gauche. Implementation actuelle = branche « gain » pour tous.
+  // TODO(interactif) : proposer le choix gain/peek par joueur.
+  ile_etrange: (s, ev) => { for (const p of alivePlayers(s)) changeGold(s, p, +1, ev, 'GAIN'); },
+  // Ouragan : melange et redistribue les Cartes Personnage des vivants (hors Gouverneur).
+  ouragan: (s, ev) => {
+    const movers = s.players.filter((p) => p.alive && p.character !== 'gouverneur');
+    if (movers.length < 2) return;
+    const rng = createRng(roundSeed(s.rngSeed, s.round, CHAOS_SALT + 1));
+    const shuffled = rng.shuffle(movers.map((p) => p.character));
+    movers.forEach((p, i) => { p.character = shuffled[i]!; });
+    ev.push({ type: 'PERSONAS_SHUFFLED' });
+  },
+  // Megalodon : le Capitaine est OBLIGE de choisir (reveler sa faction +1 or, OU perdre 2 or).
+  // On pose une attente MEGALODON_CHOICE ; la resolution est dans applyMegalodon.
+  megalodon: (s) => {
+    if (s.captainSeat === undefined) return;
+    const captain = s.players[s.captainSeat];
+    if (!captain || !captain.alive) return;
+    s.awaiting = { type: 'MEGALODON_CHOICE', playerId: captain.id };
+  },
+  // Famine : le Cuistot ne peut pas cuisiner ce tour.
+  famine: (s) => { s.islandMods!.cuistotDisabled = true; },
+  // Nourriture avariee : le plat du Cuistot fait PERDRE de l'or ce tour.
+  nourriture_avariee: (s) => { s.islandMods!.cuistotPoison = true; },
+  // Mutinerie : Gouverneur et Amiral ne peuvent pas agir ce tour (Gouverneur reste arbitre/immunise).
+  mutinerie: (s) => { s.islandMods!.gouverneurAmiralDisabled = true; },
+  // A l'abordage ! : chaque joueur peut payer 2 or pour rejouer sa capacite (cible differente).
+  // TODO(interactif) : mecanique de re-utilisation. Neutre pour l'instant.
+  abordage: noop,
+  // Honneur aux dames : les voix des Personnages feminins comptent double au vote ce tour.
+  honneur_dames: (s) => { s.islandMods!.feminineVotesDouble = true; },
 };
+
+/** Actions de resolution du choix Megalodon (pour le dispatch et l'enumeration). */
+export function isMegalodonAction(action: { type: string }): boolean {
+  return action.type === 'MEGALODON_REVEAL' || action.type === 'MEGALODON_LOSE';
+}
+
+/**
+ * Resout le choix Megalodon du Capitaine : REVEAL = devoile sa faction (publique,
+ * permanente) et gagne 1 or ; LOSE = perd 2 or. Libere l'attente.
+ */
+export function applyMegalodon(s: GameState, action: { type: string; playerId: string }): GameEvent[] {
+  const req = s.awaiting;
+  if (!req || req.type !== 'MEGALODON_CHOICE' || req.playerId !== action.playerId) throw new Error('Choix Megalodon inattendu');
+  const captain = s.players.find((p) => p.id === action.playerId)!;
+  const events: GameEvent[] = [];
+  if (action.type === 'MEGALODON_REVEAL') {
+    captain.factionRevealed = true;
+    events.push({ type: 'MEGALODON_REVEALED', playerId: captain.id, faction: captain.faction });
+    changeGold(s, captain, +1, events, 'GAIN');
+  } else if (action.type === 'MEGALODON_LOSE') {
+    changeGold(s, captain, -2, events, 'LOSS');
+  } else {
+    throw new Error('Action Megalodon invalide');
+  }
+  s.awaiting = null;
+  return events;
+}
 
 export function applyIslandEffect(s: GameState, islandId: string, events: GameEvent[]): void {
   const effect = ISLAND_EFFECTS[islandId];

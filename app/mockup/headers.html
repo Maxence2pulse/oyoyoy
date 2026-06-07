@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Oye — variantes d'en-tête</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink-900:#08121a; --brass:#c8a24c; --brass-bright:#e7cd86; --brass-deep:#8a6f30;
+    --cream:#efe6d2; --muted:#90a3b0; --faint:#5c6e7b; --ecume:#b14a40;
+    --line:rgba(200,162,76,.22);
+    --sans:'Inter',-apple-system,system-ui,sans-serif; --serif:'Cinzel',Georgia,serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--sans);display:flex;justify-content:center;
+    background:radial-gradient(140% 80% at 50% 8%, #16303d 0%, #0c1a24 42%, #070f16 100%);min-height:100vh}
+  .col{width:393px;padding:40px 16px;display:flex;flex-direction:column;gap:30px}
+  .variant{display:flex;flex-direction:column;gap:9px}
+  .vlabel{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--brass);font-weight:700;opacity:.8}
+  .island{display:flex;align-items:center;gap:6px}
+  .island .dot{width:7px;height:7px;border-radius:50%;background:var(--ecume);box-shadow:0 0 8px rgba(177,74,64,.8)}
+  .island svg{width:14px;height:14px}
+  .lbl{font-size:9px;letter-spacing:2.4px;text-transform:uppercase;color:var(--brass);font-weight:600;opacity:.85}
+
+  /* A — minimal centré, sans boîte */
+  .a{align-items:center;gap:5px;padding:6px 0}
+  .a .phase{font-family:var(--serif);font-weight:900;font-size:22px;letter-spacing:3px;text-transform:uppercase;color:var(--cream)}
+  .a .rule{width:120px;height:1px;background:linear-gradient(90deg,transparent,var(--brass),transparent)}
+  .a .meta{display:flex;align-items:center;gap:14px;font-size:12px;color:var(--muted);font-weight:500}
+  .a .meta b{color:var(--brass-bright);font-weight:700}
+
+  /* B — une ligne sobre + filet doré */
+  .b{gap:8px}
+  .b .row{display:flex;align-items:baseline;justify-content:space-between}
+  .b .left{display:flex;align-items:baseline;gap:9px}
+  .b .phase{font-family:var(--serif);font-weight:700;font-size:18px;color:var(--cream)}
+  .b .tour{font-size:12.5px;color:var(--muted);font-weight:500}
+  .b .tour b{color:var(--brass-bright);font-weight:700}
+  .b .chip{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--cream);
+    background:rgba(177,74,64,.14);border:1px solid rgba(177,74,64,.4);padding:4px 11px;border-radius:999px}
+  .b .rule{height:1px;background:linear-gradient(90deg,transparent,var(--line) 20%,var(--line) 80%,transparent)}
+
+  /* C — badge tour rond + phase, île à droite */
+  .c{display:flex;align-items:center;gap:12px}
+  .c .badge{width:46px;height:46px;border-radius:50%;flex:0 0 auto;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;border:1.5px solid var(--brass);background:rgba(12,25,34,.7);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+  .c .badge .n{font-family:var(--serif);font-weight:900;font-size:18px;color:var(--brass-bright);line-height:1}
+  .c .badge .t{font-size:7px;letter-spacing:1.5px;color:var(--brass);text-transform:uppercase;margin-top:1px}
+  .c .mid{flex:1;min-width:0}
+  .c .phase{font-family:var(--serif);font-weight:700;font-size:17px;color:var(--cream);line-height:1.1}
+  .c .sub{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--brass);opacity:.8;margin-top:2px}
+  .c .chip{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--cream);
+    background:rgba(12,25,34,.7);border:1px solid var(--line);padding:7px 12px;border-radius:12px}
+
+  /* D — rappel : version actuelle (boîte 3 colonnes) */
+  .d{display:flex;align-items:stretch;background:linear-gradient(180deg, rgba(18,34,45,.78), rgba(10,20,28,.78));
+    border:1px solid var(--line);border-radius:16px;padding:10px 4px}
+  .d .cell{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:2px 8px;min-width:0}
+  .d .sep{width:1px;align-self:center;height:30px;background:linear-gradient(var(--line),transparent)}
+  .d .val{font-family:var(--serif);font-weight:700;font-size:14px;color:var(--cream);white-space:nowrap}
+  .d .tour{flex:0 0 52px}
+</style>
+</head>
+<body>
+  <div class="col">
+
+    <div class="variant">
+      <div class="vlabel">Option A — minimal centré (sans boîte)</div>
+      <div class="a">
+        <div class="phase">Navigation</div>
+        <div class="rule"></div>
+        <div class="meta"><span>Tour <b>2</b></span><span class="island"><span class="dot"></span>Île du Singe</span></div>
+      </div>
+    </div>
+
+    <div class="variant">
+      <div class="vlabel">Option B — ligne sobre + filet</div>
+      <div class="b">
+        <div class="row">
+          <div class="left"><span class="phase">Navigation</span><span class="tour">Tour <b>2</b></span></div>
+          <span class="chip"><span class="dot island"></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="#b14a40" stroke-width="1.7"><path d="M3 18c3-1 6-1 9 0s6 1 9 0M12 3v9"/></svg>Île du Singe</span>
+        </div>
+        <div class="rule"></div>
+      </div>
+    </div>
+
+    <div class="variant">
+      <div class="vlabel">Option C — badge tour rond + île à droite</div>
+      <div class="c">
+        <div class="badge"><span class="n">2</span><span class="t">Tour</span></div>
+        <div class="mid"><div class="phase">Navigation</div><div class="sub">Phase en cours</div></div>
+        <span class="chip"><span class="dot" style="width:7px;height:7px;border-radius:50%;background:#b14a40;box-shadow:0 0 8px rgba(177,74,64,.8)"></span>Île du Singe</span>
+      </div>
+    </div>
+
+    <div class="variant">
+      <div class="vlabel">Rappel — version actuelle</div>
+      <div class="d">
+        <div class="cell"><span class="lbl">Phase</span><span class="val">Navigation</span></div>
+        <div class="sep"></div>
+        <div class="cell tour"><span class="lbl">Tour</span><span class="val">2</span></div>
+        <div class="sep"></div>
+        <div class="cell"><span class="lbl">Île</span><span class="val">Île du Singe</span></div>
+      </div>
+    </div>
+
+  </div>
+</body>
+</html>

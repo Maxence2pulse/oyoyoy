@@ -1,6 +1,6 @@
 // packages/engine/src/phases.ts
 import { ISLANDS, DAY_CALL_ORDER, NIGHT_CALL_ORDER } from '@oye/content';
-import { createRng, roundSeed, ISLAND_SALT, CUISTOT_SALT } from './rng.js';
+import { createRng, roundSeed, ISLAND_SALT, CUISTOT_SALT, MEDECIN_SALT } from './rng.js';
 import { deriveWinner } from './victory.js';
 import { openVote, resolveVoteIfReady } from './voting.js';
 import { defaultIslandMods } from './gold.js';
@@ -77,7 +77,12 @@ export function advance(state: GameState): GameState {
         // courante (return avant d'atteindre APPLIED), sans re-reveler ni re-appliquer.
         if (s._islandStage === 'APPLIED') {
           applyRevealedIsland(s, s.log); // effet de s.currentIsland
+          s._islandStage = 'DONE';
         }
+        // Une Carte Ile interactive (Megalodon : choix du Capitaine) a pu poser une
+        // attente : on s'arrete jusqu'a sa resolution, sans re-appliquer l'effet
+        // (l'etape 'DONE' empeche la re-application a la reprise d'advance).
+        if (s.awaiting) return s;
         // Gains de debut de Navigation (Mendiante) — sautes si la Navigation
         // n'a pas lieu ce tour (Vents contraires, connu APRES l'effet).
         if (!s.islandMods?.skipNavigation) applyNavigationStartGains(s, s.log);
@@ -166,6 +171,11 @@ function scanCallOrder(s: GameState, order: readonly CharacterId[]): ActionReque
       s.cuistotRoll = rng.die(6);
       s.log.push({ type: 'CUISTOT_ROLLED', playerId: holder.id, roll: s.cuistotRoll });
     }
+    if (charId === 'medecin' && s.medecinPotion === undefined) {
+      const rng = createRng(roundSeed(s.rngSeed, s.round, MEDECIN_SALT));
+      s.medecinPotion = rng.int(2) === 0 ? 'REMEDE' : 'POISON';
+      s.log.push({ type: 'MEDECIN_POTION', playerId: holder.id, potion: s.medecinPotion });
+    }
     return { type: 'ABILITY', playerId: holder.id, character: charId };
   }
   return null;
@@ -177,6 +187,16 @@ function scanCallOrder(s: GameState, order: readonly CharacterId[]): ActionReque
 // la Navigation.
 function startNextRound(s: GameState): void {
   s.round += 1;
+  // Boussole : passe au prochain joueur VIVANT a gauche (index decroissant).
+  if (s.captainSeat !== undefined) {
+    const n = s.players.length;
+    let seat = s.captainSeat;
+    for (let k = 0; k < n; k++) {
+      seat = (seat - 1 + n) % n;
+      if (s.players[seat]!.alive) break;
+    }
+    s.captainSeat = seat;
+  }
   s.currentIsland = null;
   s.vote = null;
   s._declined = [];
@@ -188,8 +208,10 @@ function startNextRound(s: GameState): void {
   s._naviIndex = undefined;
   s._islandStage = undefined;
   s._islandCandidates = undefined;
-  delete s._marchandOffer;
   s.cuistotRoll = undefined;
+  s.medecinPotion = undefined;
+  s._assassinUsed = false;
+  s._amiralUsed = false;
   s.pendingInterrupts = [];
   for (const p of s.players) {
     p.asleep = false;

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Oye, oye, oye !",
+    "name": "Hoy, hoy, hoy !",
     "slug": "oye",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -18,6 +18,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.maxence2pulse.hoyoyoy",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#1a1a2e"
@@ -27,7 +28,15 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      "expo-audio",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Hoy utilise l'appareil photo pour ton selfie de joueur (affiché sur ta carte autour de la table).",
+          "photosPermission": "Hoy accède aux photos pour choisir ton avatar de joueur."
+        }
+      ]
     ]
   }
 }

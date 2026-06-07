@@ -5,7 +5,7 @@ import { advance } from './phases.js';
 import { applyAction } from './actions.js';
 import type { GameState } from './types.js';
 
-function gameWith(character: string, seed = 1, n = 7): GameState {
+function gameWith(character: string, seed = 1, n = 12): GameState {
   let s = createGame({ seed, players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `J${i}` })) });
   s = advance(s);
   let guard = 0;

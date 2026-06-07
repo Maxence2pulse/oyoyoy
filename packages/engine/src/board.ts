@@ -42,11 +42,25 @@ export function areNeighbors(s: GameState, actorId: string, targetId: string): b
   return actorId === left || actorId === right;
 }
 
-/** Vrai si `targetId` est un Amiral vivant immunise vis-a-vis de `actorId` (son voisin). */
-export function amiralImmuneFrom(s: GameState, actorId: string, targetId: string): boolean {
+/**
+ * Vrai si `targetId` est un Pêcheur vivant immunisé vis-à-vis de `actorId` (l'un de
+ * ses deux voisins immédiats). Le Pêcheur est insensible aux capacités négatives ET
+ * aux votes de ses voisins (livret).
+ */
+export function pecheurImmuneFrom(s: GameState, actorId: string, targetId: string): boolean {
   const target = s.players.find((p) => p.id === targetId);
-  if (!target || target.character !== 'amiral' || !target.alive) return false;
+  if (!target || target.character !== 'pecheur' || !target.alive) return false;
   return areNeighbors(s, actorId, targetId);
+}
+
+/**
+ * Audience d'un événement de Nuit (secret) : les `involved` (acteur, cible…)
+ * plus tous les Somnambules vivants (qui « gardent les yeux ouverts » la nuit).
+ * Dédupliquée. Les non-listés ne verront pas l'événement.
+ */
+export function nightAudience(s: GameState, involved: string[]): string[] {
+  const somnambules = s.players.filter((p) => p.alive && p.character === 'somnambule').map((p) => p.id);
+  return [...new Set([...involved, ...somnambules])];
 }
 
 export function lastTargetOf(s: GameState, character: CharacterId): string | undefined {

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Oye — Jour / Nuit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --brass:#c8a24c; --brass-bright:#e7cd86; --brass-deep:#8a6f30;
+    --cream:#efe6d2; --muted:#90a3b0; --faint:#5c6e7b;
+    --sans:'Inter',-apple-system,system-ui,sans-serif; --serif:'Cinzel',Georgia,serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--sans);background:#060d14;color:var(--cream);padding:30px;display:flex;flex-wrap:wrap;gap:34px;justify-content:center}
+  .frame{display:flex;flex-direction:column;gap:10px;align-items:center}
+  .frame>.cap{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--brass);font-weight:700;opacity:.85}
+  .phone{position:relative;width:380px;height:760px;overflow:hidden;border-radius:30px;border:1px solid rgba(255,255,255,.06)}
+  .card{position:relative;border-radius:12px;overflow:hidden;background:#0a131c;border:1.5px solid var(--brass-deep);box-shadow:0 12px 22px rgba(0,0,0,.5)}
+  .card img{width:100%;height:100%;object-fit:cover;display:block}
+  .keyline{position:absolute;inset:3px;border:1px solid rgba(231,205,134,.35);border-radius:8px}
+  .gloss{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,250,235,.15),transparent 34%)}
+  .safe{position:absolute;inset:0;padding:40px 16px 26px;display:flex;flex-direction:column}
+  .topbar{display:flex;flex-direction:column;align-items:center;gap:6px}
+  .ph{font-family:var(--serif);font-weight:900;font-size:20px;letter-spacing:3px;text-transform:uppercase}
+  .rule{width:118px;height:1px}
+  .meta{font-size:12px}.meta b{font-weight:700}
+  .rail{display:flex;gap:13px;justify-content:center;margin-top:30px}
+  .seat{width:104px;display:flex;flex-direction:column;align-items:center;gap:7px}
+  .seat .card{width:104px;height:145px}
+  .nm{font-size:12px;font-weight:600}
+  .gold{display:flex;align-items:center;gap:5px;font-weight:700;font-size:14px}
+  .gold img{width:16px;height:16px}.gold .max{font-weight:500;font-size:12px}
+  .hero{position:absolute;bottom:120px;left:50%;transform:translateX(-50%);width:128px;aspect-ratio:.715;border-radius:14px;overflow:hidden;border:2px solid var(--brass);background:#0a131c;box-shadow:0 0 22px rgba(231,205,134,.4),0 16px 28px rgba(0,0,0,.6)}
+  .hero img{width:100%;height:100%;object-fit:cover}
+  .hint{position:absolute;bottom:44px;left:0;right:0;text-align:center;font-size:12px;font-style:italic}
+
+  /* ===== JOUR ensoleillé ===== */
+  .jour{background:
+     radial-gradient(38% 20% at 72% 6%, rgba(255,224,150,.55), transparent 70%),
+     radial-gradient(90% 40% at 50% 0%, rgba(228,176,96,.22), transparent 60%),
+     linear-gradient(180deg,#355863 0%,#274a52 26%,#1c3a42 52%,#123038 76%,#0c2228 100%)}
+  .sun{position:absolute;top:34px;right:46px;width:54px;height:54px;border-radius:50%;
+    background:radial-gradient(circle at 45% 45%,#fff6df,#ffd97a 55%,#f0b24e);box-shadow:0 0 60px 16px rgba(255,210,120,.45)}
+  .rays{position:absolute;inset:0;pointer-events:none;opacity:.5;
+    background:linear-gradient(115deg, transparent 40%, rgba(255,224,150,.10) 50%, transparent 60%)}
+  .seaglint{position:absolute;left:0;right:0;bottom:0;height:120px;
+    background:linear-gradient(180deg,transparent,rgba(120,180,190,.12)),linear-gradient(180deg,transparent 60%,rgba(255,224,150,.10))}
+  .jour .ph{color:#fbecc9;text-shadow:0 2px 12px rgba(0,0,0,.4)}
+  .jour .rule{background:linear-gradient(90deg,transparent,#f0c869,transparent)}
+  .jour .meta{color:#cdbb94}.jour .meta b{color:#ffe6a8}
+  .jour .seat .card::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,210,120,.12),rgba(255,170,80,.06))}
+  .jour .seat.active .card{border-color:#ffe09a;box-shadow:0 0 24px rgba(255,210,120,.6),0 12px 22px rgba(0,0,0,.5);transform:translateY(-6px)}
+  .jour .nm{color:#f3e7cd}
+  .jour .gold{color:#ffe6a8}.jour .gold .max{color:#a98f63}
+  .jour .hint{color:#cdbb94}
+
+  /* ===== NUIT ===== */
+  .nuit{background:
+     radial-gradient(50% 26% at 50% 9%, rgba(150,180,220,.16), transparent 70%),
+     linear-gradient(180deg,#0a1226 0%,#0c162e 50%,#070c1a 100%)}
+  .nmoon{position:absolute;top:40px;right:44px;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 38% 38%,#eef1fb,#aab6d6);box-shadow:0 0 28px rgba(170,182,214,.5)}
+  .stars i{position:absolute;width:2px;height:2px;border-radius:50%;background:#cdd8ee;opacity:.7}
+  .nuit .ph{color:#dde6f5}
+  .nuit .rule{background:linear-gradient(90deg,transparent,#9db8e0,transparent)}
+  .nuit .meta{color:#8ea3c4}.nuit .meta b{color:#cdd8ee}
+  .nuit .seat .card::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(40,60,110,.30),rgba(20,28,60,.36))}
+  .nuit .seat.active .card{border-color:#aec2ea;box-shadow:0 0 22px rgba(150,180,230,.5),0 12px 22px rgba(0,0,0,.55);transform:translateY(-6px)}
+  .nuit .nm{color:#cfd8ec}
+  .nuit .gold{color:#cdd8ee}.nuit .gold .max{color:#5d6b8a}
+  .nuit .hero{border-color:#aec2ea;box-shadow:0 0 22px rgba(150,180,230,.45),0 16px 28px rgba(0,0,0,.6)}
+  .nuit .hint{color:#8ea3c4}
+</style>
+</head>
+<body>
+
+  <!-- JOUR -->
+  <div class="frame">
+    <div class="cap">Phase Jour — ensoleillé</div>
+    <div class="phone jour">
+      <div class="sun"></div><div class="rays"></div><div class="seaglint"></div>
+      <div class="safe">
+        <div class="topbar"><div class="ph">Navigation</div><div class="rule"></div><div class="meta">Tour <b>2</b> · Île du Singe</div></div>
+        <div class="rail">
+          <div class="seat"><div class="card"><img src="../assets/cards/personnages/gouverneur.webp"><div class="keyline"></div></div><span class="nm">Bot 1</span><span class="gold"><img src="../assets/cards/ui/coin.webp">10<span class="max">/10</span></span></div>
+          <div class="seat active"><div class="card"><img src="../assets/cards/personnages/charmeur.webp"><div class="keyline"></div></div><span class="nm">Bot 2</span><span class="gold"><img src="../assets/cards/ui/coin.webp">7<span class="max">/7</span></span></div>
+          <div class="seat"><div class="card"><img src="../assets/cards/personnages/sirene.webp"><div class="keyline"></div></div><span class="nm">Bot 4</span><span class="gold"><img src="../assets/cards/ui/coin.webp">5<span class="max">/8</span></span></div>
+        </div>
+      </div>
+      <div class="hero"><img src="../assets/cards/personnages/medecin.webp"></div>
+      <div class="hint">Les personnages du jour entrent en action…</div>
+    </div>
+  </div>
+
+  <!-- NUIT -->
+  <div class="frame">
+    <div class="cap">Phase Nuit — rappel</div>
+    <div class="phone nuit">
+      <div class="nmoon"></div>
+      <div class="stars"><i style="top:90px;left:60px"></i><i style="top:140px;left:300px"></i><i style="top:210px;left:120px"></i><i style="top:110px;left:200px"></i><i style="top:270px;left:330px"></i></div>
+      <div class="safe">
+        <div class="topbar"><div class="ph">Silence des Flots</div><div class="rule"></div><div class="meta">Tour <b>2</b> · Nuit noire</div></div>
+        <div class="rail">
+          <div class="seat"><div class="card"><img src="../assets/cards/personnages/gouverneur.webp"><div class="keyline"></div></div><span class="nm">Bot 1</span><span class="gold"><img src="../assets/cards/ui/coin.webp">10<span class="max">/10</span></span></div>
+          <div class="seat active"><div class="card"><img src="../assets/cards/personnages/voleuse.webp"><div class="keyline"></div></div><span class="nm">Bot 3</span><span class="gold"><img src="../assets/cards/ui/coin.webp">5<span class="max">/8</span></span></div>
+          <div class="seat"><div class="card"><img src="../assets/cards/personnages/sirene.webp"><div class="keyline"></div></div><span class="nm">Bot 4</span><span class="gold"><img src="../assets/cards/ui/coin.webp">5<span class="max">/8</span></span></div>
+        </div>
+      </div>
+      <div class="hero"><img src="../assets/cards/personnages/medecin.webp"></div>
+      <div class="hint">Les personnages de la nuit s'éveillent…</div>
+    </div>
+  </div>
+
+</body>
+</html>
